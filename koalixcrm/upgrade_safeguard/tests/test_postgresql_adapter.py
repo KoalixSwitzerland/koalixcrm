@@ -100,7 +100,7 @@ def test_statements_in_one_repeatable_read_transaction(events):
 
 def test_row_count_mismatch_rolls_back(events):
     conn = FakeConnection(copy_count=1)
-    with pytest.raises(SnapshotError, match="Zeilenzahl"):
+    with pytest.raises(SnapshotError, match="row count"):
         snapshot.create_snapshot(conn)
     assert events == ["BEGIN", "ROLLBACK"]
 

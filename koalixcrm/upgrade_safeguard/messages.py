@@ -24,83 +24,83 @@ SKIP_ASSIGNMENT = f"{SNAPSHOT_VARIABLE}={SNAPSHOT_SKIP_VALUE}"
 def refusal_message() -> str:
     """The gate refuses: the operator has not confirmed a backup."""
     return (
-        "KoalixCRM v2.0.0: Die Datenbank ist ein 1.14.x-Stand. Die Migration ist einseitig und kennt kein\n"
-        "Zurückdrehen in der Datenbank (kein In-Place-Downgrade). Sichern Sie die Datenbank zuerst:\n"
-        "  SQLite:     cp <pfad-zur-datenbank> <pfad-zur-datenbank>.backup\n"
-        "  PostgreSQL: pg_dump --format=custom --file=koalixcrm-backup.dump <datenbank>\n"
-        "Setzen Sie danach die Umgebungsvariable\n"
+        "KoalixCRM v2.0.0: The database is at version 1.14.x. The migration is one-way and cannot be\n"
+        "rolled back inside the database (no in-place downgrade). Back up the database first:\n"
+        "  SQLite:     cp <path-to-database> <path-to-database>.backup\n"
+        "  PostgreSQL: pg_dump --format=custom --file=koalixcrm-backup.dump <database>\n"
+        "Store the backup in a safe place, then set the environment variable\n"
         f"  {BACKUP_CONFIRMED_VARIABLE}={BACKUP_CONFIRMED_VALUE}\n"
-        f"Anleitung: {MIGRATION_DOCUMENT}"
+        f"Guide: {MIGRATION_DOCUMENT}"
     )
 
 
 def older_than_1_14_message() -> str:
     return (
-        "KoalixCRM v2.0.0: Die Datenbank ist älter als Version 1.14.x. Für diesen Stand gibt es keinen "
-        "Migrationspfad. Aktualisieren Sie zuerst auf Version 1.14.x und danach auf v2.0.0. "
-        f"Anleitung: {MIGRATION_DOCUMENT}"
+        "KoalixCRM v2.0.0: The database is older than version 1.14.x. There is no migration path from "
+        "this state. Upgrade to version 1.14.x first, then to v2.0.0. "
+        f"Guide: {MIGRATION_DOCUMENT}"
     )
 
 
 def classification_failed_message() -> str:
     return (
-        "KoalixCRM v2.0.0: Der Zustand der Datenbank lässt sich nicht bestimmen; das Migrationsprotokoll "
-        "ist nicht lesbar. Es wurde nichts verändert."
+        "KoalixCRM v2.0.0: The state of the database cannot be determined; the migration history "
+        "is not readable. Nothing was changed."
     )
 
 
 def unexpected_error_message(error_type: str) -> str:
     return (
-        f"KoalixCRM v2.0.0: Unerwarteter Fehler vor dem ersten Schema-Eingriff ({error_type}). "
-        "Es wurde nichts verändert."
+        f"KoalixCRM v2.0.0: Unexpected error before the first schema change ({error_type}). "
+        "Nothing was changed."
     )
 
 
 def snapshot_unsupported_message(vendor: str) -> str:
-    return f"Für das Datenbanksystem '{vendor}' ist kein Snapshot möglich."
+    return f"No snapshot possible for the database system '{vendor}'."
 
 
 def snapshot_exists_message(location: str) -> str:
     return (
-        f"KoalixCRM v2.0.0: Ein Snapshot besteht bereits ({location}) und wird nicht überschrieben. "
-        f"Entfernen Sie ihn mit '{DELETE_COMMAND}' oder überspringen Sie den Snapshot mit {SKIP_ASSIGNMENT}. "
-        "Es wurde nichts verändert."
+        f"KoalixCRM v2.0.0: A snapshot already exists ({location}) and is not overwritten. "
+        f"Remove it with '{DELETE_COMMAND}' or skip the snapshot with {SKIP_ASSIGNMENT}. "
+        "Nothing was changed."
     )
 
 
 def snapshot_failed_message(cause: str) -> str:
     return (
-        f"KoalixCRM v2.0.0: Der Snapshot der 1.14-Daten konnte nicht angelegt werden: {cause}. "
-        f"Beheben Sie die Ursache oder überspringen Sie den Snapshot mit {SKIP_ASSIGNMENT}. "
-        "Es wurde nichts verändert."
+        f"KoalixCRM v2.0.0: The snapshot of the 1.14 data could not be created: {cause}. "
+        f"Fix the cause or skip the snapshot with {SKIP_ASSIGNMENT}. "
+        "Nothing was changed."
     )
 
 
 def snapshot_created_message(location: str) -> str:
-    return f"Snapshot der 1.14-Daten angelegt: {location}"
+    return f"Snapshot of the 1.14 data created: {location}"
 
 
 def snapshot_skipped_warning() -> str:
     return (
-        f"{SKIP_ASSIGNMENT} ist gesetzt: Es wird kein Snapshot der 1.14-Daten angelegt. "
-        "Die Rückkehr zu 1.14.x ist nur über das Backup des Betreibers möglich."
+        f"{SKIP_ASSIGNMENT} is set: no snapshot of the 1.14 data is created. "
+        "Returning to 1.14.x is only possible from the operator's own backup."
     )
 
 
 def reminder_message(locations: Iterable[str]) -> str:
     joined = ", ".join(locations)
     return (
-        f"Ein Snapshot der 1.14-Daten besteht ({joined}) und belegt Speicher. "
-        f"Entfernen Sie ihn nach der Prüfung von v2 mit '{DELETE_COMMAND}'."
+        f"A snapshot of the 1.14 data exists ({joined}) and takes up storage. "
+        f"Once you have checked v2, remove it with '{DELETE_COMMAND}'."
     )
 
 
 def reminder_failed_message(error_type: str) -> str:
-    return f"Der Snapshot der 1.14-Daten konnte nicht geprüft werden ({error_type}); der Lauf wird nicht abgebrochen."
+    return f"The snapshot of the 1.14 data could not be checked ({error_type}); the run continues."
 
 
 def status_none_message() -> str:
-    return "Kein Snapshot der 1.14-Daten vorhanden."
+    return "No snapshot of the 1.14 data exists."
 
 
 def status_unsupported_message(vendor: str) -> str:
@@ -108,20 +108,20 @@ def status_unsupported_message(vendor: str) -> str:
 
 
 def status_sqlite_line(path: str, size_bytes: int) -> str:
-    return f"Snapshot-Datei: {path} ({size_bytes} Bytes)"
+    return f"Snapshot file: {path} ({size_bytes} bytes)"
 
 
 def status_postgresql_line(schema: str, table_count: int) -> str:
-    return f"Snapshot-Schema: {schema} ({table_count} Tabellen)"
+    return f"Snapshot schema: {schema} ({table_count} tables)"
 
 
 def delete_requires_flag_message(locations: Iterable[str]) -> str:
     joined = ", ".join(locations)
     return (
-        f"Es wurde nichts gelöscht. Snapshot: {joined}. "
-        f"Zum Löschen rufen Sie '{DELETE_COMMAND}' auf (Flag {DELETE_FLAG})."
+        f"Nothing was deleted. Snapshot: {joined}. "
+        f"To delete it, run '{DELETE_COMMAND}' (flag {DELETE_FLAG})."
     )
 
 
 def deleted_message(locations: Iterable[str]) -> str:
-    return "Snapshot gelöscht: " + ", ".join(locations)
+    return "Snapshot deleted: " + ", ".join(locations)

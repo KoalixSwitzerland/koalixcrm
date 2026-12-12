@@ -30,12 +30,12 @@ def with_snapshot(file_database):
 def test_status_shows_path_and_size(with_snapshot):
     _, path = with_snapshot
     text = call("v1_snapshot_status")
-    assert path in text and "10 Bytes" in text
+    assert path in text and "10 bytes" in text
 
 
 def test_status_without_snapshot_exits_zero(file_database):
     make_database(file_database, V2_MIGRATIONS)
-    assert "Kein Snapshot" in call("v1_snapshot_status")
+    assert "No snapshot" in call("v1_snapshot_status")
 
 
 def test_status_changes_nothing(with_snapshot):
@@ -64,7 +64,7 @@ def test_delete_with_flag_removes_snapshot_and_keeps_database(with_snapshot):
 @pytest.mark.parametrize("args", [(), ("--confirm-delete",)])
 def test_delete_without_snapshot_exits_zero(file_database, args):
     make_database(file_database, V2_MIGRATIONS)
-    assert "Kein Snapshot" in call("v1_snapshot_delete", *args)
+    assert "No snapshot" in call("v1_snapshot_delete", *args)
 
 
 @pytest.mark.parametrize("command", [v1_snapshot_status, v1_snapshot_delete])
@@ -77,4 +77,4 @@ def test_unsupported_vendor_reports_and_exits_zero(monkeypatch, command, args):
     out = io.StringIO()
     cmd = command.Command(stdout=out)
     cmd.handle(**{"confirm_delete": False, **args})
-    assert "kein Snapshot möglich" in out.getvalue()
+    assert "No snapshot possible" in out.getvalue()

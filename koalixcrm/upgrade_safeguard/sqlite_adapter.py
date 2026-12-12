@@ -76,7 +76,7 @@ def _utc_timestamp() -> str:
 def create_snapshot(connection) -> Snapshot:
     path = database_path(connection)
     if path is None:
-        raise SnapshotError(messages.snapshot_failed_message("die Datenbank ist keine Datei"))
+        raise SnapshotError(messages.snapshot_failed_message("the database is not a file"))
     final = f"{path}{SNAPSHOT_INFIX}{_utc_timestamp()}{SNAPSHOT_SUFFIX}"
     partial = final + PARTIAL_SUFFIX
     if os.path.lexists(final):
@@ -131,14 +131,14 @@ def _count(db: sqlite3.Connection, table: str) -> int:
 def _verify(source: sqlite3.Connection, target: sqlite3.Connection) -> None:
     result = target.execute("PRAGMA integrity_check").fetchall()
     if result != [("ok",)]:
-        raise SnapshotError(messages.snapshot_failed_message("die Kopie besteht den Integritätstest nicht"))
+        raise SnapshotError(messages.snapshot_failed_message("the copy fails the integrity check"))
     source_tables = _tables(source)
     if source_tables != _tables(target):
-        raise SnapshotError(messages.snapshot_failed_message("die Tabellen der Kopie weichen von der Quelle ab"))
+        raise SnapshotError(messages.snapshot_failed_message("the tables of the copy differ from the source"))
     for table in source_tables:
         if _count(source, table) != _count(target, table):
             raise SnapshotError(
-                messages.snapshot_failed_message(f"die Zeilenzahl der Tabelle '{table}' weicht von der Quelle ab")
+                messages.snapshot_failed_message(f"the row count of table '{table}' differs from the source")
             )
 
 

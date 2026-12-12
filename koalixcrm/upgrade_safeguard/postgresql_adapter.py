@@ -43,7 +43,7 @@ def create_snapshot(connection) -> Snapshot:
     if existing:
         raise SnapshotExistsError(messages.snapshot_exists_message(SCHEMA))
     if connection.in_atomic_block:
-        raise SnapshotError(messages.snapshot_failed_message("eine äussere Transaktion ist offen"))
+        raise SnapshotError(messages.snapshot_failed_message("an outer transaction is open"))
     quote = connection.ops.quote_name
     try:
         # Any exception leaves the atomic block and rolls back: DDL is
@@ -54,7 +54,7 @@ def create_snapshot(connection) -> Snapshot:
                 cursor.execute("SELECT current_schema()")
                 source_schema = cursor.fetchone()[0]
                 if not source_schema:
-                    raise SnapshotError(messages.snapshot_failed_message("kein Schema im search_path vorhanden"))
+                    raise SnapshotError(messages.snapshot_failed_message("no schema of the search_path exists"))
                 cursor.execute(_TABLES_SQL, [source_schema])
                 tables = [row[0] for row in cursor.fetchall()]
                 cursor.execute(f"CREATE SCHEMA {quote(SCHEMA)}")
@@ -69,7 +69,7 @@ def create_snapshot(connection) -> Snapshot:
                     if cursor.fetchone()[0] != source_count:
                         raise SnapshotError(
                             messages.snapshot_failed_message(
-                                f"die Zeilenzahl der Tabelle '{table}' weicht von der Quelle ab"
+                                f"the row count of table '{table}' differs from the source"
                             )
                         )
     except SnapshotError:
