@@ -4,7 +4,7 @@ import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
-from koalixcrm.migration_utils import CreateModelIfNotExists
+from koalixcrm.migration_utils import CreateModelIfNotExists, RunPythonCheckingConstraints
 
 
 def cleanup_orphaned_admin_log(apps, schema_editor):
@@ -36,7 +36,7 @@ class Migration(migrations.Migration):
 
     operations = [
         # Fix orphaned FK rows that block SQLite constraint checks
-        migrations.RunPython(
+        RunPythonCheckingConstraints(
             cleanup_orphaned_admin_log,
             migrations.RunPython.noop,
         ),

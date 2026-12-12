@@ -15,6 +15,8 @@ no data to lose because the source rows never existed in that deployment.
 import django.db.models.deletion
 from django.db import migrations, models
 
+from koalixcrm.migration_utils import RunPythonCheckingConstraints
+
 
 def _copy_tax_account_fks(apps, schema_editor):
     Tax = apps.get_model('core', 'Tax')
@@ -114,6 +116,6 @@ class Migration(migrations.Migration):
                 'verbose_name_plural': 'Product Category Assignments',
             },
         ),
-        migrations.RunPython(_copy_tax_account_fks, reverse_code=migrations.RunPython.noop),
-        migrations.RunPython(_copy_product_category_fks, reverse_code=migrations.RunPython.noop),
+        RunPythonCheckingConstraints(_copy_tax_account_fks, reverse_code=migrations.RunPython.noop),
+        RunPythonCheckingConstraints(_copy_product_category_fks, reverse_code=migrations.RunPython.noop),
     ]

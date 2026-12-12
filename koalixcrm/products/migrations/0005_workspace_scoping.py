@@ -11,6 +11,7 @@ Three-phase migration:
 import django.db.models.deletion
 from django.db import migrations, models
 
+from koalixcrm.migration_utils import RunPythonCheckingConstraints
 
 SCOPED_MODELS = [
     ('producttype', 'crm_producttype'),
@@ -85,7 +86,7 @@ class Migration(migrations.Migration):
             ),
         ),
         # ── Phase 2: data migration ────────────────────────────────────────
-        migrations.RunPython(stamp_default_workspace, noop),
+        RunPythonCheckingConstraints(stamp_default_workspace, noop),
         # ── Phase 3: make NOT NULL ─────────────────────────────────────────
         migrations.AlterField(
             model_name='producttype',

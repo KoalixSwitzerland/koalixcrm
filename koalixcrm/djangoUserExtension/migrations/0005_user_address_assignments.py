@@ -8,6 +8,8 @@ import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
+from koalixcrm.migration_utils import RunPythonCheckingConstraints
+
 
 def backfill_assignments(apps, schema_editor):
     Workspace = apps.get_model('core', 'Workspace')
@@ -218,7 +220,7 @@ class Migration(migrations.Migration):
             },
         ),
 
-        migrations.RunPython(backfill_assignments, noop),
+        RunPythonCheckingConstraints(backfill_assignments, noop),
 
         migrations.DeleteModel(name='UserExtensionPostalAddress'),
         migrations.DeleteModel(name='UserExtensionPhoneAddress'),

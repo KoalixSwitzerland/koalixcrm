@@ -8,8 +8,10 @@ FKs remain in place as shadows until #395.
 import django.db.models.deletion
 from django.db import migrations, models
 
+from koalixcrm.migration_utils import RunPythonCheckingConstraints
 from koalixcrm.products.party_group_fk_rewire import (
-    populate_party_group_fks, clear_party_group_fks,
+    clear_party_group_fks,
+    populate_party_group_fks,
 )
 
 
@@ -54,5 +56,5 @@ class Migration(migrations.Migration):
                 verbose_name='Party Group',
             ),
         ),
-        migrations.RunPython(populate_party_group_fks, clear_party_group_fks),
+        RunPythonCheckingConstraints(populate_party_group_fks, clear_party_group_fks),
     ]

@@ -113,3 +113,33 @@ def cleanup_legacy_migrations(apps, schema_editor):
     ]
     for app in new_only_apps:
         cursor.execute("DELETE FROM django_migrations WHERE app = %s", [app])
+
+
+def check_deferred_constraints(schema_editor):
+    """Settle the pending foreign-key checks of the current transaction.
+
+    PostgreSQL creates Django's foreign keys DEFERRABLE INITIALLY DEFERRED, so
+    rows written by a data step leave pending trigger events until commit. A
+    later ALTER TABLE, CREATE INDEX or DROP TABLE on such a table in the same
+    transaction fails with "pending trigger events". Running the checks now
+    empties that queue. Other backends have no deferred checks to settle.
+    """
+    if schema_editor.connection.vendor == "postgresql":
+        schema_editor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+
+
+class RunPythonCheckingConstraints(migrations.RunPython):
+    """RunPython for a migration that also changes the schema.
+
+    After the data step, in both directions, the pending foreign-key checks
+    are settled (see `check_deferred_constraints`), so the schema operations
+    and the deferred SQL that follow can touch the same tables on PostgreSQL.
+    """
+
+    def database_forwards(self, app_label, schema_editor, from_state, to_state):
+        super().database_forwards(app_label, schema_editor, from_state, to_state)
+        check_deferred_constraints(schema_editor)
+
+    def database_backwards(self, app_label, schema_editor, from_state, to_state):
+        super().database_backwards(app_label, schema_editor, from_state, to_state)
+        check_deferred_constraints(schema_editor)

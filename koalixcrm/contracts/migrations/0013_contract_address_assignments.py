@@ -12,6 +12,8 @@ Steps:
 import django.db.models.deletion
 from django.db import migrations, models
 
+from koalixcrm.migration_utils import RunPythonCheckingConstraints
+
 
 def backfill_contract_assignments(apps, schema_editor):
     Workspace = apps.get_model('core', 'Workspace')
@@ -223,7 +225,7 @@ class Migration(migrations.Migration):
                 'app_label': 'contract_object_management',
             },
         ),
-        migrations.RunPython(backfill_contract_assignments, noop),
+        RunPythonCheckingConstraints(backfill_contract_assignments, noop),
         migrations.DeleteModel(name='PostalAddressForContract'),
         migrations.DeleteModel(name='PhoneAddressForContract'),
         migrations.DeleteModel(name='EmailAddressForContract'),
