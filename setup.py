@@ -58,6 +58,7 @@ setup(name='koalix-crm',
                         'PyJWT[crypto]>=2.8.0',
                         'authlib>=1.3.0',
                         'requests>=2.32.0',
+                        'django-storages[s3]==1.14.6',
                         ],
       # Test-only dependencies — mirrors docker/requirements/test.txt.
       # Not installed for a plain `pip install koalix-crm`; opt in with
