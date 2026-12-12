@@ -56,6 +56,10 @@ class NestedAddressSerializer(serializers.Serializer):
     additional_address_line_1 = serializers.SerializerMethodField()
     additional_address_line_2 = serializers.SerializerMethodField()
     additional_address_line_3 = serializers.SerializerMethodField()
+    address_line_1 = serializers.SerializerMethodField()
+    address_line_2 = serializers.SerializerMethodField()
+    address_line_3 = serializers.SerializerMethodField()
+    address_line_4 = serializers.SerializerMethodField()
     zip_code = serializers.SerializerMethodField()
     town = serializers.SerializerMethodField()
     state = serializers.SerializerMethodField()
@@ -70,6 +74,10 @@ class NestedAddressSerializer(serializers.Serializer):
     def get_additional_address_line_1(self, obj: Any) -> Any: return self._addr(obj).additional_address_line_1
     def get_additional_address_line_2(self, obj: Any) -> Any: return self._addr(obj).additional_address_line_2
     def get_additional_address_line_3(self, obj: Any) -> Any: return self._addr(obj).additional_address_line_3
+    def get_address_line_1(self, obj: Any) -> Any: return self._addr(obj).address_line_1
+    def get_address_line_2(self, obj: Any) -> Any: return self._addr(obj).address_line_2
+    def get_address_line_3(self, obj: Any) -> Any: return self._addr(obj).address_line_3
+    def get_address_line_4(self, obj: Any) -> Any: return self._addr(obj).address_line_4
     def get_zip_code(self, obj: Any) -> Any: return self._addr(obj).zip_code
     def get_town(self, obj: Any) -> Any: return self._addr(obj).town
     def get_state(self, obj: Any) -> Any: return self._addr(obj).state

@@ -10,7 +10,7 @@ Phase 3: AlterField to NOT NULL.
 import django.db.models.deletion
 from django.db import migrations, models
 
-from koalixcrm.migration_utils import AddFieldIfNotExists
+from koalixcrm.migration_utils import AddFieldIfNotExists, RunPythonCheckingConstraints
 
 
 def stamp_default_workspace(apps, schema_editor):
@@ -51,7 +51,7 @@ class Migration(migrations.Migration):
         ),
 
         # Phase 2: data migration
-        migrations.RunPython(stamp_default_workspace, reverse_code=noop),
+        RunPythonCheckingConstraints(stamp_default_workspace, reverse_code=noop),
 
         # Phase 3: make NOT NULL
         migrations.AlterField(

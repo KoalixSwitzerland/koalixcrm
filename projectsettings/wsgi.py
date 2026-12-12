@@ -15,6 +15,6 @@ from django.core.wsgi import get_wsgi_application
 
 # The settings module that Django uses. By convention, it is usually in the form "myproject.settings.production"
 os.environ.setdefault("DJANGO_SETTINGS_MODULE",
-                      "koalixcrm.projectsettings.settings.production_docker_postgres_settings")
+                      "projectsettings.settings.production_docker_postgres_settings")
 
 application = get_wsgi_application()

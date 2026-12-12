@@ -3,7 +3,7 @@
      xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"
      xmlns:fo="http://www.w3.org/1999/XSL/Format">
 <xsl:decimal-format name="european" decimal-separator="," grouping-separator="."/>
-<xsl:template match ="django-objects">
+<xsl:template match ="koalixaccountingbalacesheet">
   <fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format">
     <!-- defines page layout -->
     <fo:layout-master-set>
@@ -26,7 +26,7 @@
               color="black"
               text-align="left"
               font-weight="bold">
-        Balanancesheet of "To be set in the Template file"
+        Balanancesheet of <xsl:value-of select="organisationname"/>
        </fo:block>
       </fo:static-content>
         <fo:static-content flow-name="xsl-region-after" >
@@ -86,26 +86,25 @@
              </fo:table-header>
               <fo:table-body font-size="9pt"
                          font-family="BitstreamVeraSans">
-         <xsl:for-each select="object[@model='accounting.account']">
-          <xsl:sort select="account_number" data-type="number"/>
-             <xsl:choose><xsl:when test="account_type = 'A'">
+         <xsl:for-each select="Account[@accountType='A']">
+          <xsl:sort select="AccountNumber" data-type="number"/>
              <fo:table-row keep-together="always">
                 <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
                    <fo:block  text-align="start" >
-                      <xsl:value-of select="account_number"/>
+                      <xsl:value-of select="AccountNumber"/>
                    </fo:block>
                 </fo:table-cell>
                 <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
                    <fo:block  text-align="start" >
-                      <xsl:value-of select="title"/>
+                      <xsl:value-of select="accountName"/>
                    </fo:block>
                 </fo:table-cell>
                 <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
                    <fo:block  text-align="end" >
-                      <xsl:value-of select="format-number(sum_of_all_bookings_through_now,'#.##0,00', 'european')"/> CHF
+                      <xsl:value-of select="format-number(currentValue,'#.##0,00', 'european')"/> CHF
                    </fo:block>
                 </fo:table-cell>
-             </fo:table-row></xsl:when><xsl:otherwise></xsl:otherwise></xsl:choose>
+             </fo:table-row>
            </xsl:for-each>
              <fo:table-row keep-together="always">
                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
@@ -117,7 +116,7 @@
                </fo:table-cell>
                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
                   <fo:block  text-align="end" >
-                     <xsl:value-of select="format-number(object[@model='accounting.accountingperiod']/Overall_Assets,'#.##0,00', 'european')"/> CHF
+                     <xsl:value-of select="format-number(sum(Account[@accountType='A']/currentValue),'#.##0,00', 'european')"/> CHF
                   </fo:block>
                </fo:table-cell>
              </fo:table-row>
@@ -151,27 +150,25 @@
              </fo:table-header>
           <fo:table-body font-size="9pt"
                          font-family="BitstreamVeraSans">
-         <xsl:for-each select="object[@model='accounting.account']">
-          <xsl:sort select="account_number" data-type="number"/>
-             <xsl:choose>
-             <xsl:when test="account_type = 'L'">
+         <xsl:for-each select="Account[@accountType='L']">
+          <xsl:sort select="AccountNumber" data-type="number"/>
              <fo:table-row keep-together="always">
                 <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
                    <fo:block  text-align="start" >
-                      <xsl:value-of select="account_number"/>
+                      <xsl:value-of select="AccountNumber"/>
                    </fo:block>
                 </fo:table-cell>
                 <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
                    <fo:block  text-align="start" >
-                      <xsl:value-of select="title"/>
+                      <xsl:value-of select="accountName"/>
                    </fo:block>
                 </fo:table-cell>
                 <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
                    <fo:block  text-align="end" >
-                      <xsl:value-of select="format-number(sum_of_all_bookings_through_now,'#.##0,00', 'european')"/> CHF
+                      <xsl:value-of select="format-number(currentValue,'#.##0,00', 'european')"/> CHF
                    </fo:block>
                 </fo:table-cell>
-             </fo:table-row></xsl:when><xsl:otherwise></xsl:otherwise></xsl:choose>
+             </fo:table-row>
             </xsl:for-each>
               <fo:table-row keep-together="always">
                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
@@ -183,7 +180,7 @@
                </fo:table-cell>
                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
                   <fo:block  text-align="end" >
-                     <xsl:value-of select="format-number(object[@model='accounting.accountingperiod']/Overall_Liabilities,'#.##0,00', 'european')"/> CHF
+                     <xsl:value-of select="format-number(sum(Account[@accountType='L']/currentValue),'#.##0,00', 'european')"/> CHF
                   </fo:block>
                </fo:table-cell>
              </fo:table-row>
@@ -219,7 +216,7 @@
                 </fo:table-cell>
                 <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
                    <fo:block  text-align="end" >
-                      <xsl:value-of select="format-number(object[@model='accounting.accountingperiod']/Overall_Assets-object[@model='accounting.accountingperiod']/Overall_Liabilities,'#.##0,00', 'european')"/> CHF
+                      <xsl:value-of select="format-number(TotalProfitLoss,'#.##0,00', 'european')"/> CHF
                    </fo:block>
                 </fo:table-cell>
              </fo:table-row>
@@ -227,7 +224,6 @@
        </fo:table>
           <fo:block id="last-page"> </fo:block>
     </fo:flow>
-     <xsl:apply-templates/>
   </fo:page-sequence>
   </fo:root>
 </xsl:template>

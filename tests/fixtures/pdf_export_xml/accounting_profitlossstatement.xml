@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AccountingXmlBuilder, PROFIT_LOSS: E + S accounts, currentValue = sum within the accounting period. -->
+<koalixaccountingprofitlossstatement>
+  <organisationname>Muster AG</organisationname>
+  <headerpicture>logo.png</headerpicture>
+  <Account accountType="E">
+    <AccountNumber>3000</AccountNumber>
+    <accountName>Dienstleistungsertrag</accountName>
+    <currentValue>9000.00</currentValue>
+  </Account>
+  <Account accountType="S">
+    <AccountNumber>4000</AccountNumber>
+    <accountName>Materialaufwand</accountName>
+    <currentValue>1500.00</currentValue>
+  </Account>
+  <TotalProfitLoss>7500.00</TotalProfitLoss>
+</koalixaccountingprofitlossstatement>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- XmlAggregator.buildProjectReport -> ProjectReportXmlBuilder (reporting period flavour). -->
+<koalixcrm-export>
+  <object model="crm.reportingperiod" pk="4">
+    <title>Q1 2025</title>
+    <begin>2025-01-01</begin>
+    <end>2025-03-31</end>
+  </object>
+  <object model="crm.project" pk="9">
+    <project_name>Website Relaunch</project_name>
+    <description>Neuer Webauftritt</description>
+    <Effective_Costs_Confirmed>4000.00</Effective_Costs_Confirmed>
+    <Effective_Costs_Not_Confirmed>500.00</Effective_Costs_Not_Confirmed>
+    <Effective_Effort_Overall>40.00</Effective_Effort_Overall>
+    <Effective_Costs_InPeriod>2000.00</Effective_Costs_InPeriod>
+    <Effective_Effort_InPeriod>20.00</Effective_Effort_InPeriod>
+    <Planned_Total_Costs>6000.00</Planned_Total_Costs>
+    <Effective_Duration>12</Effective_Duration>
+    <Planned_Duration>15</Planned_Duration>
+    <project_cost_overview>chart.svg</project_cost_overview>
+  </object>
+  <object model="crm.task" pk="31">
+    <title>Design Entwurf</title>
+    <description>Entwurf der Seiten</description>
+    <Effective_Costs_Confirmed_Overall>1000.00</Effective_Costs_Confirmed_Overall>
+    <Effective_Costs_Not_Confirmed_Overall>0.00</Effective_Costs_Not_Confirmed_Overall>
+    <Effective_Effort_Overall>10.00</Effective_Effort_Overall>
+    <Effective_Costs_InPeriod>500.00</Effective_Costs_InPeriod>
+    <Effective_Effort_InPeriod>5.00</Effective_Effort_InPeriod>
+    <Planned_Effort>12.00</Planned_Effort>
+    <Effective_Duration>3</Effective_Duration>
+    <Planned_Duration>4</Planned_Duration>
+  </object>
+  <object model="crm.work" pk="71">
+    <task>31</task>
+    <reporting_period>4</reporting_period>
+    <human_resource>6</human_resource>
+    <date>2025-01-15</date>
+    <short_description>Skizzen</short_description>
+    <description>Skizzen der Startseite</description>
+    <worked_hours>5.00</worked_hours>
+  </object>
+</koalixcrm-export>

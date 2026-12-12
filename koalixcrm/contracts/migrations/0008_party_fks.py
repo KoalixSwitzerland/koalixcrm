@@ -9,7 +9,8 @@ nullable shadows until #395.
 import django.db.models.deletion
 from django.db import migrations, models
 
-from koalixcrm.contracts.party_fk_rewire import populate_party_fks, clear_party_fks
+from koalixcrm.contracts.party_fk_rewire import clear_party_fks, populate_party_fks
+from koalixcrm.migration_utils import RunPythonCheckingConstraints
 
 
 class Migration(migrations.Migration):
@@ -53,5 +54,5 @@ class Migration(migrations.Migration):
                 verbose_name='Supplier (Party)',
             ),
         ),
-        migrations.RunPython(populate_party_fks, clear_party_fks),
+        RunPythonCheckingConstraints(populate_party_fks, clear_party_fks),
     ]

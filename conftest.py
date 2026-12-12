@@ -40,3 +40,28 @@ def admin_user(db):
 def use_m2m_auth():
     """Returns True if M2M OIDC environment is configured (integration tests)."""
     return bool(os.environ.get('CELERY_WORKER_M2M_OIDC_ISSUER'))
+
+
+@pytest.fixture
+def file_database(tmp_path, django_db_blocker):
+    """Make the default connection a fresh SQLite file in ``tmp_path``.
+
+    Used by tests that need a real database file (snapshot, upgrade guard)
+    without touching the test database: the default connection object is
+    swapped for the duration of the test and restored afterwards. Yields the
+    new connection.
+    """
+    from django.db import connections
+    from django.db.backends.sqlite3.base import DatabaseWrapper
+
+    original = connections['default']
+    replacement = DatabaseWrapper(
+        {**original.settings_dict, 'NAME': str(tmp_path / 'koalix.sqlite3')}, alias='default',
+    )
+    with django_db_blocker.unblock():
+        connections['default'] = replacement
+        try:
+            yield replacement
+        finally:
+            replacement.close()
+            connections['default'] = original

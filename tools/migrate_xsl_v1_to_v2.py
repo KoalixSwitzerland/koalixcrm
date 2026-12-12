@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Mechanical rewrite of pre-v2.0.0 XSL templates to the v2.0 XML shape.
 
-Covers the XPath-string rewrite rules (1-4, 6, 8, 10-12, 14-16) from
-docs/migration-v1.14.0-to-v2.0.0.md. The structural rewrites (rules 5,
-7, 9, 13) are left for a follow-up pass — search markers
-`MIGRATION_TODO:` are inserted where human/agent review is needed.
+Covers the XPath-string rewrite rules of docs/migration-v1.14.0-to-v2.0.0.md
+(section "XSLT template migration"): rules 1-4, 6, 8-13 and the paths of
+rules 5 and 7. Only the name of a person addressee (pre_name / name of the
+address, rule 5) stays a marker `_MIGRATION_TODO_...` for a manual rewrite.
+Templates for accounting, project and work reports use other XML and are
+not covered.
+
+The files are rewritten in place; use --dry-run to see the diff first.
 
 Usage:
     python tools/migrate_xsl_v1_to_v2.py FILE...
@@ -19,7 +23,7 @@ import re
 import sys
 from pathlib import Path
 
-REPO = Path("/app/koalixcrm")
+REPO = Path(__file__).resolve().parent.parent
 
 # The v1 templates live outside the repo (the tree that held them also held
 # customer data). Set KOALIXCRM_LEGACY_TEMPLATE_DIR to include them in --all;
@@ -31,44 +35,214 @@ DEFAULT_ROOTS = [
     REPO / "projectsettings/static/default_templates/en",
 ]
 
-# Each rule: (compiled regex, replacement, human-readable name).
-RULES: list[tuple[re.Pattern, str, str]] = []
+# Each rule: (compiled regex, replacement (string or callable), name).
+RULES: list[tuple[re.Pattern, object, str]] = []
 
 
-def _add(pattern: str, repl: str, name: str) -> None:
-    RULES.append((re.compile(pattern), repl, name))
+def _add(pattern: str, repl: object, name: str, flags: int = 0) -> None:
+    RULES.append((re.compile(pattern, flags), repl, name))
 
+
+_DOC_MODELS = (
+    r"(?:crm|contract_object_management)\."
+    r"(salesdocument|invoice|quote|quotation|creditnote|paymentreminder|despatchadvice|purchaseorder)"
+)
+
+# Fields of one document kind live below commercial_document/extra (rule 3).
+# `status` of every kind too. Everything else of the sales document is a
+# direct child of commercial_document (rule 2).
+_EXTRA_FIELDS = {
+    "payable_until", "payment_bank_reference", "status", "iteration_number",
+    "valid_until", "corrects_invoice", "issue_date", "reason",
+    "tracking_reference", "delivery_date",
+}
+# Names that changed on the way: the v2 element carries the new name.
+_DOC_FIELD_RENAMES = {"party_reference": "external_reference"}
+
+
+def _document_field(m: re.Match) -> str:
+    model, name = m.group(1), m.group(2)
+    if model == "invoice" and name == "invoice":
+        # shipped en/invoice.xsl: field name typo for the due date
+        name = "payable_until"
+    if model != "salesdocument" or name in _EXTRA_FIELDS:
+        return f"commercial_document/extra/{name}"
+    return f"commercial_document/{_DOC_FIELD_RENAMES.get(name, name)}"
+
+
+# Address fields of the 1.14 postal address -> address_line_N of the PDF
+# service XML. `number` is part of address_line_1 (street and number).
+_ADDRESS_RENAMES = {
+    "street": "address_line_1",
+    "additional_address_line_1": "address_line_2",
+    "additional_address_line_2": "address_line_3",
+    "additional_address_line_3": "address_line_4",
+    "number": "_MIGRATION_TODO_number_is_part_of_address_line_1",
+}
+
+
+def _postal_field(m: re.Match) -> str:
+    name = _ADDRESS_RENAMES.get(m.group(1), m.group(1))
+    return f"commercial_document/party/postal_address[@purpose='billing' or @is_primary='true'][1]/{name}"
+
+
+# Rule 8: template chrome comes from document_meta.
+_DOCUMENT_META = {
+    ("templateset", "addresser"): "document_meta/addresser",
+    ("documenttemplate", "pagefooterleft"): "document_meta/page_footer_left",
+    ("documenttemplate", "pagefootermiddle"): "document_meta/page_footer_middle",
+    ("documenttemplate", "bankingaccountref"): "document_meta/banking_account_reference",
+}
+
+
+def _template_chrome(m: re.Match) -> str:
+    key = (m.group(1), m.group(2))
+    return _DOCUMENT_META.get(key, f"_MIGRATION_TODO_{m.group(1)}_{m.group(2)}")
+
+
+_ADDRESSEE_BLOCK = """\
+<xsl:variable name="party_addresses" select="commercial_document/party/postal_address"/>
+<xsl:variable name="billing" select="$party_addresses[@purpose='billing']"/>
+<xsl:variable name="primary" select="$party_addresses[@is_primary='true']"/>
+<xsl:variable name="addr"
+              select="$billing[1] | $primary[not($billing)][1]
+                      | $party_addresses[not($billing) and not($primary)][1]"/>
+<xsl:choose>
+    <xsl:when test="$addr">
+        <xsl:if test="commercial_document/party/contact">
+            <fo:block font-size="9pt"
+                      font-family="BitstreamVeraSans"
+                      text-align="left">
+                <xsl:value-of select="commercial_document/party/contact/given_name"/><xsl:text> </xsl:text>
+                <xsl:value-of select="commercial_document/party/contact/family_name"/>
+            </fo:block>
+        </xsl:if>
+        <xsl:if test="$addr/address_line_1">
+            <fo:block font-size="9pt"
+                      font-family="BitstreamVeraSans"
+                      text-align="left">
+                <xsl:value-of select="$addr/address_line_1"/>
+            </fo:block>
+        </xsl:if>
+        <xsl:if test="$addr/address_line_2">
+            <fo:block font-size="9pt"
+                      font-family="BitstreamVeraSans"
+                      text-align="left">
+                <xsl:value-of select="$addr/address_line_2"/>
+            </fo:block>
+        </xsl:if>
+        <xsl:if test="$addr/address_line_3">
+            <fo:block font-size="9pt"
+                      font-family="BitstreamVeraSans"
+                      text-align="left">
+                <xsl:value-of select="$addr/address_line_3"/>
+            </fo:block>
+        </xsl:if>
+        <xsl:if test="$addr/address_line_4">
+            <fo:block font-size="9pt"
+                      font-family="BitstreamVeraSans"
+                      text-align="left">
+                <xsl:value-of select="$addr/address_line_4"/>
+            </fo:block>
+        </xsl:if>
+        <fo:block font-size="9pt"
+                  font-family="BitstreamVeraSans"
+                  text-align="left">
+            <xsl:value-of select="$addr/country"/><xsl:text>-</xsl:text><xsl:value-of select="$addr/zip_code"/>
+            <xsl:text> </xsl:text>
+            <xsl:value-of select="$addr/town"/>
+        </fo:block>
+    </xsl:when>
+</xsl:choose>"""
+
+
+def _addressee(m: re.Match) -> str:
+    indent = m.group(1)
+    return "\n".join(
+        (indent + line) if line else line for line in _ADDRESSEE_BLOCK.splitlines()
+    )
+
+
+def _logo(m: re.Match) -> str:
+    indent = m.group(1)
+    return (
+        f'{indent}<xsl:if test="document_meta/logo_filename">\n'
+        f'{indent}    {m.group(2)}\n'
+        f'{indent}        <xsl:attribute name="src"><xsl:value-of select="document_meta/logo_filename"/></xsl:attribute>\n'
+        f'{indent}    {m.group(3)}\n'
+        f'{indent}</xsl:if>'
+    )
+
+
+# --- structural rules (run first, they need the 1.14 text as it is) ---------
+
+# Rule 13: `X/None` tests -> absence / empty test.
+_add(r"""test="([^"]*?)/None\"""", "test=\"not(\\1) or string(\\1)=''\"", "none-test")
+
+# Rule 8: logo -> document_meta/logo_filename.
+_add(
+    r"""(?m)^([ \t]*)(<fo:external-graphic[^>]*>)\s*"""
+    r"""<xsl:attribute name="src">\s*file:///<xsl:value-of select="filebrowser_directory"/>/"""
+    r"""<xsl:value-of\s+select="[^"]*documenttemplate[^"]*'logo'[^"]*"/>\s*</xsl:attribute>\s*"""
+    r"""(</fo:external-graphic>)""",
+    _logo,
+    "logo",
+)
+
+# Rule 5/6: addressee block (name of a person + address lines).
+_add(
+    r"""(?m)^([ \t]*)<xsl:choose>\s*<xsl:when\s+test="object\[@model='crm\.postaladdressforcontact'\]"""
+    r"""/field\[@name='purpose'\]">.*?</xsl:when>\s*</xsl:choose>(?=\s*</fo:table-cell>)""",
+    _addressee,
+    "addressee-block",
+    re.DOTALL,
+)
+
+# The built-in rule would copy the text of the whole document into the page.
+_add(r"""[ \t]*<xsl:apply-templates/>[ \t]*\n(?=\s*</fo:page-sequence>)""", "", "apply-templates")
+
+# --- path rules --------------------------------------------------------------
 
 # Rule 1 - root template match.
 _add(
-    r'''(<xsl:template\s+match=")django-objects(")''',
-    r'''\1koalixcrm-export\2''',
+    r"""(<xsl:template\s+match=")django-objects(")""",
+    r"""\1koalixcrm-export\2""",
     "root-match",
 )
 
-# Rule 2/3 - salesdocument and subtype-specific fields flattened.
-#   object[@model='crm.salesdocument']/field[@name='X']  ->  commercial_document/X
-#   object[@model='crm.invoice']/field[@name='X']        ->  commercial_document/X
-#   object[@model='crm.quote']/field[@name='X']          ->  commercial_document/X
-#   object[@model='crm.quotation']/field[@name='X']      ->  commercial_document/X
-#   object[@model='crm.creditnote']/field[@name='X']     ->  commercial_document/X
-#   object[@model='crm.paymentreminder']/field[@name='X']->  commercial_document/X
-#   object[@model='crm.despatchadvice']/field[@name='X'] ->  commercial_document/X
-#   object[@model='crm.purchaseorder']/field[@name='X']  ->  commercial_document/X
+# Rules 11/12 - lookups relative to a position (before the absolute rules).
 _add(
-    r"""object\[@model=['"]crm\.(?:salesdocument|invoice|quote|quotation|creditnote|paymentreminder|despatchadvice|purchaseorder)['"]\]/field\[@name=['"]([a-z_0-9]+)['"]\]""",
-    r"""commercial_document/\1""",
+    r"""\.\./object\[@model=['"]crm\.product['"]\s+and\s+@pk=\$[a-zA-Z_0-9]+\]/field\[@name=['"]([a-z_0-9]+)['"]\]""",
+    r"""product_type/\1""",
+    "product-lookup",
+)
+_add(
+    r"""\.\./object\[@model=['"]crm\.unit['"]\s+and\s+@pk=\$[a-zA-Z_0-9]+\]/field\[@name=['"]([a-z_0-9]+)['"]\]""",
+    r"""unit/\1""",
+    "unit-lookup",
+)
+_add(
+    r"""\.\./object\[@model=['"]crm\.currency['"]\]/field\[@name=['"]([a-z_0-9]+)['"]\]""",
+    r"""../../currency/\1""",
+    "currency-relative",
+)
+# Variables that held the pk of the product / unit of a position.
+_add(r"""select="field\[@name=['"]product['"]\]\"""", 'select="product_type/@id"', "product-pk-variable")
+_add(r"""select="field\[@name=['"]unit['"]\]\"""", 'select="unit/@id"', "unit-pk-variable")
+
+# Rules 2/3 - sales document and document-kind fields.
+_add(
+    r"""object\[@model=['"]""" + _DOC_MODELS + r"""['"]\]/field\[@name=['"]([a-z_0-9]+)['"]\]""",
+    _document_field,
     "document-field",
 )
-# Same, bare @pk -> @id
 _add(
-    r"""object\[@model=['"]crm\.(?:salesdocument|invoice|quote|quotation|creditnote|paymentreminder|despatchadvice|purchaseorder)['"]\]/@pk""",
+    r"""object\[@model=['"]""" + _DOC_MODELS + r"""['"]\]/@pk""",
     r"""commercial_document/@id""",
     "document-pk",
 )
-# Bare document element (no trailing /field or /@pk): object[@model='crm.salesdocument']
 _add(
-    r"""object\[@model=['"]crm\.(?:salesdocument|invoice|quote|quotation|creditnote|paymentreminder|despatchadvice|purchaseorder)['"]\]""",
+    r"""object\[@model=['"]""" + _DOC_MODELS + r"""['"]\]""",
     r"""commercial_document""",
     "document-element",
 )
@@ -90,9 +264,7 @@ _add(
     "currency-element",
 )
 
-# Rule 5 (partial) - contact -> party. Structural choose-block left for agent.
-#   object[@model='crm.contact']/@pk -> commercial_document/party/@id
-#   object[@model='crm.contact']/field[@name='name'] -> commercial_document/party/display_name
+# Rule 5 - contact -> party.
 _add(
     r"""object\[@model=['"]crm\.contact['"]\]/@pk""",
     r"""commercial_document/party/@id""",
@@ -109,18 +281,16 @@ _add(
     "contact-element",
 )
 
-# Rule 6 - postal address: we default to billing, first match.
-# object[@model='crm.postaladdress']/field[@name='pre_name' or 'name']  ->  needs manual review
-# (rule 5 structural rewrite); we tag it.
+# Rule 6 - postal address. The name of the addressee needs the party-name
+# snippet of the guide (rule 5): marked.
 _add(
     r"""object\[@model=['"]crm\.postaladdress['"]\]/field\[@name=['"](pre_name|name)['"]\]""",
     r"""commercial_document/party/_MIGRATION_TODO_addressee_\1""",
     "postal-addressee-todo",
 )
-# Generic postal fields -> party/postal_address[@purpose='billing'][1]/FIELD
 _add(
     r"""object\[@model=['"]crm\.postaladdress['"]\]/field\[@name=['"]([a-z_0-9]+)['"]\]""",
-    r"""commercial_document/party/postal_address[@purpose='billing' or @is_primary='true'][1]/\1""",
+    _postal_field,
     "postal-field",
 )
 _add(
@@ -129,9 +299,9 @@ _add(
     "postal-purpose",
 )
 
-# Rule 6/7 - phone and email. The legacy template often used these for BOTH
-# party and user-extension contexts; disambiguating is structural so we
-# prefer the party-side translation and tag the other cases.
+# Rule 6/7 - phone and e-mail: translated to the party. The phone of the
+# issuing user (rule 7) is `user_extension/phone_address[1]`: change it by
+# hand where the template prints the issuer's phone.
 _add(
     r"""object\[@model=['"]crm\.phoneaddress['"]\]/field\[@name=['"]phone['"]\]""",
     r"""commercial_document/party/phone_number[1]""",
@@ -154,93 +324,46 @@ _add(
     r"""user_extension/user/@id""",
     "user-pk",
 )
-# Issuing-org / filebrowser-driven fields -> MIGRATION_TODO (not in XML).
-_add(
-    r"""object\[@model=['"]djangoUserExtension\.documenttemplate['"]\]/field\[@name=['"]([a-z_0-9]+)['"]\]""",
-    r"""_MIGRATION_TODO_documenttemplate_\1""",
-    "documenttemplate-todo",
-)
-_add(
-    r"""object\[@model=['"]djangoUserExtension\.templateset['"]\]/field\[@name=['"]([a-z_0-9]+)['"]\]""",
-    r"""_MIGRATION_TODO_templateset_\1""",
-    "templateset-todo",
-)
 _add(
     r"""object\[@model=['"]djangoUserExtension\.userextension['"]\]/field\[@name=['"]([a-z_0-9]+)['"]\]""",
     r"""user_extension/\1""",
     "userextension-field",
 )
-# Filebrowser dir variable (was a top-level sibling in django-objects).
+
+# Rule 8 - template header and footer (document_meta).
 _add(
-    r"""\bfilebrowser_directory\b""",
-    r"""_MIGRATION_TODO_filebrowser_directory""",
-    "filebrowser-todo",
+    r"""object\[@model=['"]djangoUserExtension\.(documenttemplate|templateset)['"]\]"""
+    r"""/field\[@name=['"]([a-z_0-9]+)['"]\]""",
+    _template_chrome,
+    "document-meta",
 )
 
-# Rule 8 - positions.
+# Rule 9 - text paragraphs.
+_add(
+    r"""object\[@model=['"]crm\.textparagraphinsalesdocument['"]\]""",
+    r"""commercial_document/text_paragraphs/text_paragraph""",
+    "textparagraph-loop",
+)
+_add(r"""field\[@name=['"]purpose['"]\]""", r"""@purpose""", "textparagraph-purpose")
+_add(r"""field\[@name=['"]text_paragraph['"]\]""", r""".""", "textparagraph-text")
+
+# Rule 10 - positions.
 _add(
     r"""object\[@model=['"]crm\.position['"]\]""",
     r"""commercial_document/items/position""",
     "position-element",
 )
-# Position sort key typo: select="field[@name=position_number]" (unquoted) -> position_number
+# Position sort key typo: select="field[@name=position_number]" (unquoted).
 _add(
     r'<xsl:sort\s+select="field\[@name=position_number\]"',
     r'<xsl:sort select="position_number"',
     "position-sort-fix",
 )
-# Generic `field[@name='X']` inside a position loop -> plain element.
-# This is safe-ish because inside `for-each ... position`, field[@name='X']
-# referred to a position field. But it's also used inside other contexts in
-# some templates; the rewrite is still locally correct for those because the
-# new XML uses bare element names. We translate UNQUALIFIED field[...]
-# (no object[...] prefix) everywhere.
+# Any remaining `field[@name='X']` is a field of the current position.
 _add(
     r"""field\[@name=['"]([a-z_0-9]+)['"]\]""",
     r"""\1""",
     "bare-field",
-)
-
-# Rule 9 - product dereference.
-# Drop patterns like: ../object[@model='crm.product' and @pk=$x]/field[@name='Y']
-# -> product_type/Y  (after rule "bare-field" these are already elementified).
-_add(
-    r"""\.\./object\[@model=['"]crm\.product['"]\s+and\s+@pk=\$[a-zA-Z_0-9]+\]/""",
-    r"""product_type/""",
-    "product-lookup",
-)
-# Rule 10 - unit dereference.
-_add(
-    r"""\.\./object\[@model=['"]crm\.unit['"]\s+and\s+@pk=\$[a-zA-Z_0-9]+\]/""",
-    r"""unit/""",
-    "unit-lookup",
-)
-
-# Rule 11 - currency relative-from-position reference.
-_add(
-    r"""\.\./object\[@model=['"]crm\.currency['"]\]/""",
-    r"""../../currency/""",
-    "currency-relative",
-)
-
-# Rule 12 - None tests.
-# Matches <xsl:when test="X/None"> or select="X/None" — we only neutralise the
-# predicate. The XSL pattern `field[...]/None` is almost always used inside a
-# test=""; rewriting it to `not(X) or string(X)=''` would change the XSL
-# grammar in places that are hard to detect, so we minimally rewrite the
-# appended /None to `=''` to keep the test compiling. The downstream agent can
-# tighten it per case if needed.
-_add(
-    r"""/None(?=['"\]\s])""",
-    r"""[string(.)='']""",
-    "none-test",
-)
-
-# Rule 13 - text paragraphs. Tag every remaining occurrence.
-_add(
-    r"""object\[@model=['"]crm\.textparagraphinsalesdocument['"]\]""",
-    r"""_MIGRATION_TODO_textparagraph""",
-    "textparagraph-todo",
 )
 
 

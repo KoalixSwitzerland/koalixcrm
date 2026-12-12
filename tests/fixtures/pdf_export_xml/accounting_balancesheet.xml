@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AccountingXmlBuilder, BALANCE_SHEET: root without koalixcrm-export, A + L accounts, currentValue = sum through now. -->
+<koalixaccountingbalacesheet>
+  <organisationname>Muster AG</organisationname>
+  <headerpicture>logo.png</headerpicture>
+  <Account accountType="A">
+    <AccountNumber>1000</AccountNumber>
+    <accountName>Kasse</accountName>
+    <currentValue>1234.50</currentValue>
+  </Account>
+  <Account accountType="A">
+    <AccountNumber>1020</AccountNumber>
+    <accountName>Bankguthaben</accountName>
+    <currentValue>5000.00</currentValue>
+  </Account>
+  <Account accountType="L">
+    <AccountNumber>2000</AccountNumber>
+    <accountName>Kreditoren</accountName>
+    <currentValue>2500.00</currentValue>
+  </Account>
+  <TotalProfitLoss>3734.50</TotalProfitLoss>
+</koalixaccountingbalacesheet>

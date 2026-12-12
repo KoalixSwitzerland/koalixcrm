@@ -14,6 +14,8 @@ Three-phase migration:
 import django.db.models.deletion
 from django.db import migrations, models
 
+from koalixcrm.migration_utils import RunPythonCheckingConstraints
+
 SCOPED_MODELS = [
     ('contract_object_management', 'contract'),
     ('contract_object_management', 'commercialdocument'),
@@ -133,7 +135,7 @@ class Migration(migrations.Migration):
         ),
 
         # ── Phase 2: stamp existing rows ──────────────────────────────────
-        migrations.RunPython(stamp_default_workspace, noop),
+        RunPythonCheckingConstraints(stamp_default_workspace, noop),
 
         # ── Phase 3: make NOT NULL ─────────────────────────────────────────
         migrations.AlterField(

@@ -11,6 +11,8 @@ so we don't lose user data on upgrade.
 """
 from django.db import migrations
 
+from koalixcrm.migration_utils import RunPythonCheckingConstraints
+
 
 def copy_preferred_language_up_to_party(apps, schema_editor):
     PartyContact = apps.get_model('contacts', 'PartyContact')
@@ -34,7 +36,7 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(copy_preferred_language_up_to_party, noop),
+        RunPythonCheckingConstraints(copy_preferred_language_up_to_party, noop),
         migrations.RemoveField(
             model_name='partycontact',
             name='preferred_language',
