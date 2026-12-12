@@ -1,0 +1,155 @@
+# =============================================================================
+# UPGRADE TEST: 1.14.x -> v2 (REQ-0043, ADR-0026 section D)
+# =============================================================================
+# Reusable workflow (on: workflow_call). test.yml calls it on every push and pull
+# request to main/develop; release.yml calls it as a build-gate job that the
+# release job `needs`.
+#
+# Two code generations share only the database:
+#   - the git tag V1_GIT_TAG, checked out into koalixcrm-v1/, in a Python 3.10
+#     virtualenv: migrates an empty database, seeds it with its own factories and
+#     writes the "before" manifest;
+#   - the code under test, in a Python 3.13 virtualenv: refuses without the backup
+#     confirmation, upgrades, and is compared against the manifest.
+# The workflow only builds the two environments and calls pytest once; the
+# orchestration, the 1.14 -> v2 mapping and every check live in
+# tests/upgrade_from_1_14/test_upgrade_from_1_14.py and run locally with the same
+# environment variables (see the docstring of that module).
+#
+# Matrix: sqlite and postgresql. The PostgreSQL major version and the 1.14.x
+# source tag are set in the env block below, each in exactly one place.
+#
+# No secrets, no registries, no publishing: the job reads the repository and
+# builds a throw-away image on the runner. The PostgreSQL passwords are generated
+# per run.
+#
+# NOTE on the PostgreSQL service: `jobs.<id>.services.<id>.image` cannot read the
+# workflow `env` context (only github, needs, strategy, matrix, vars, secrets and
+# inputs), so a service container could not take its version from the single env
+# value. The container is therefore started by a step (docker run) from
+# POSTGRES_MAJOR; it behaves like a service container (published port, health
+# check, removed at the end).
+# =============================================================================
+
+name: Upgrade Test
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # The 1.14.x source of the upgrade. One place (REQ-0043 maintainability).
+  V1_GIT_TAG: v1.14.2
+  # PostgreSQL major version of the PostgreSQL leg. One place.
+  POSTGRES_MAJOR: "16"
+
+jobs:
+  upgrade-test:
+    name: Upgrade 1.14.x to v2 (${{ matrix.database }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgresql]
+
+    steps:
+      - name: Checkout koalixcrm (code under test)
+        uses: actions/checkout@v4
+
+      - name: Checkout the 1.14.x source (tag from env.V1_GIT_TAG)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.V1_GIT_TAG }}
+          path: koalixcrm-v1
+
+      - name: Set up Python 3.10 and 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.10
+            3.13
+
+      # 1.14.x side: install_requires of the tag plus factory_boy (test tooling,
+      # the same requirement the tag's own development requirements carry).
+      - name: Create the Python 3.10 environment of the 1.14.x side
+        run: |
+          set -euo pipefail
+          python3.10 -m venv "$RUNNER_TEMP/venv-v1"
+          python3.10 - <<'PY' > "$RUNNER_TEMP/v1-requirements.txt"
+          import ast
+          tree = ast.parse(open("koalixcrm-v1/setup.py", encoding="utf-8").read())
+          for node in ast.walk(tree):
+              if isinstance(node, ast.keyword) and node.arg == "install_requires":
+                  print("\n".join(ast.literal_eval(node.value)))
+          PY
+          test -s "$RUNNER_TEMP/v1-requirements.txt"
+          "$RUNNER_TEMP/venv-v1/bin/pip" install --quiet --upgrade pip
+          "$RUNNER_TEMP/venv-v1/bin/pip" install --quiet -r "$RUNNER_TEMP/v1-requirements.txt" "factory_boy>=3.3.0"
+
+      # v2 side: the production requirements of the image plus the test requirements.
+      - name: Create the Python 3.13 environment of the code under test
+        run: |
+          set -euo pipefail
+          python3.13 -m venv "$RUNNER_TEMP/venv-v2"
+          "$RUNNER_TEMP/venv-v2/bin/pip" install --quiet --upgrade pip
+          "$RUNNER_TEMP/venv-v2/bin/pip" install --quiet \
+            -r docker/requirements/django.txt -r docker/requirements/test.txt
+
+      # A non-superuser role that owns its database proves that the rights of
+      # ADR-0026 section 19 are enough.
+      - name: Start PostgreSQL ${{ env.POSTGRES_MAJOR }} with a non-superuser database owner
+        if: matrix.database == 'postgresql'
+        run: |
+          set -euo pipefail
+          ADMIN_PASSWORD=$(openssl rand -hex 16)
+          APP_PASSWORD=$(openssl rand -hex 16)
+          echo "::add-mask::$ADMIN_PASSWORD"
+          echo "::add-mask::$APP_PASSWORD"
+          docker run -d --name koalix-upgrade-postgres \
+            -e POSTGRES_PASSWORD="$ADMIN_PASSWORD" \
+            -p 127.0.0.1:5432:5432 \
+            --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30 \
+            "postgres:${POSTGRES_MAJOR}"
+          for _ in $(seq 1 60); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' koalix-upgrade-postgres)
+            [ "$status" = "healthy" ] && break
+            sleep 2
+          done
+          [ "$status" = "healthy" ] || { docker logs koalix-upgrade-postgres; echo "::error::PostgreSQL did not become healthy"; exit 1; }
+          docker exec -i koalix-upgrade-postgres psql -v ON_ERROR_STOP=1 -U postgres <<SQL
+          CREATE ROLE koalix LOGIN PASSWORD '${APP_PASSWORD}' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          CREATE DATABASE koalix OWNER koalix;
+          SQL
+          {
+            echo "SQL_ENGINE=django.db.backends.postgresql"
+            echo "SQL_DATABASE=koalix"
+            echo "SQL_USER=koalix"
+            echo "SQL_PASSWORD=${APP_PASSWORD}"
+            echo "SQL_HOST=127.0.0.1"
+            echo "SQL_PORT=5432"
+            echo "KOALIXCRM_UPGRADE_TEST_POSTGRES_MAJOR=${POSTGRES_MAJOR}"
+          } >> "$GITHUB_ENV"
+
+      - name: Run the upgrade test
+        env:
+          KOALIXCRM_UPGRADE_TEST_DB: ${{ matrix.database }}
+          KOALIXCRM_UPGRADE_TEST_V1_DIR: ${{ github.workspace }}/koalixcrm-v1
+          # The tests of the image refusal need Docker; here a missing daemon is a failure, not a skip.
+          KOALIXCRM_UPGRADE_TEST_REQUIRE_DOCKER: "1"
+        run: |
+          set -euo pipefail
+          export KOALIXCRM_UPGRADE_TEST_V1_PYTHON="$RUNNER_TEMP/venv-v1/bin/python"
+          "$RUNNER_TEMP/venv-v2/bin/python" -m pytest tests/upgrade_from_1_14 \
+            -m upgrade_from_1_14 -v --tb=short -p no:cacheprovider
+
+      - name: PostgreSQL log
+        if: failure() && matrix.database == 'postgresql'
+        run: docker logs koalix-upgrade-postgres 2>&1 | tail -n 200
+
+      - name: Teardown PostgreSQL
+        if: always() && matrix.database == 'postgresql'
+        run: docker rm -f koalix-upgrade-postgres

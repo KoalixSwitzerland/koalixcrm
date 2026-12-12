@@ -9,8 +9,10 @@
 #  Mint an installation token for the Koalix Release Bot GitHub App, used for
 #  checkout so every git push below is authored by the App, not the default
 #  GITHUB_TOKEN (see "GitHub App token" NOTE below)
-#  Build gate (Django unit tests, Celery unit tests, integration tests — the
-#  same three checks test.yml runs on every push/PR)
+#  Build gate: the upgrade test from 1.14.x (reusable workflow
+#  upgrade-test.yml, its own job; the release job `needs` it) and, in the
+#  release job, Django unit tests, Celery unit tests and integration tests —
+#  the same checks test.yml runs on every push/PR
 #  Bump KOALIXCRM_VERSION in koalixcrm/version.py
 #  Push the release commit to develop, then to main (same SHA, recovery-safe
 #  order), then push the release tag, then commit & push the next development
@@ -110,8 +112,17 @@ env:
   KOALIXCRM_DIR: ./..
 
 jobs:
+  # Build gate (REQ-0043): the upgrade from 1.14.x must work before anything is
+  # tagged. A failure here stops the release job below.
+  upgrade-test:
+    name: Upgrade Test (1.14.x to v2)
+    uses: ./.github/workflows/upgrade-test.yml
+    permissions:
+      contents: read
+
   release:
     name: Release
+    needs: upgrade-test
     runs-on: ubuntu-latest
 
     steps:

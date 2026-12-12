@@ -11,6 +11,7 @@ management commands pass `django.apps.apps` + `None`. Either works because
 the code only uses `apps.get_model(...)`.
 
 """
+
 from __future__ import annotations
 
 import datetime
@@ -75,6 +76,72 @@ def _addr_key(row: Any) -> tuple[str, ...]:
         row.country or "",
         row.subdivision_code or "",
     )
+
+
+SUPPLIER_TABLE = "crm_supplier"
+SUPPLIER_COLUMN_IN_STATE = "offersShipmentToCustomers"
+SUPPLIER_COLUMN_IN_1_14 = "offers_shipment_to_customers"
+
+
+def align_legacy_supplier_column(apps: Apps, schema_editor: BaseDatabaseSchemaEditor | None) -> None:
+    """Make `crm_supplier` carry the column name the migration state expects.
+
+    `contacts.0001_initial` declares the column as `offersShipmentToCustomers`
+    (what `crm.0001_initial` created). A 1.14.x database holds the snake_case
+    name, because `crm.0058` renamed it, and `CreateModelIfNotExists` leaves an
+    existing table as it is. Reading the legacy suppliers would then fail with
+    "no such column". Renaming the column to the state's name fixes every
+    database that still has the table (the table is dropped in 0009) and does
+    nothing for databases created by `contacts.0001` itself.
+    """
+    if schema_editor is None:
+        return
+    connection = schema_editor.connection
+    if SUPPLIER_TABLE not in connection.introspection.table_names():
+        return
+    with connection.cursor() as cursor:
+        columns = {c.name for c in connection.introspection.get_table_description(cursor, SUPPLIER_TABLE)}
+    if SUPPLIER_COLUMN_IN_1_14 in columns and SUPPLIER_COLUMN_IN_STATE not in columns:
+        quote = schema_editor.quote_name
+        schema_editor.execute(
+            f"ALTER TABLE {quote(SUPPLIER_TABLE)} RENAME COLUMN {quote(SUPPLIER_COLUMN_IN_1_14)} "
+            f"TO {quote(SUPPLIER_COLUMN_IN_STATE)}"
+        )
+
+
+def _address_values(Address: Any, pa: Any) -> dict[str, Any]:
+    """Field values of a new Address, limited to the fields of `Address` at the registry's state.
+
+    At the state of migration 0005 the model has `address_line_1..4`, and
+    `0014_address_split_step2_data` turns them into street, number and the
+    additional lines. Registries of a later state (after the split) have the
+    split fields and receive the already split values.
+    """
+    common = {
+        "zip_code": str(pa.zip_code) if pa.zip_code is not None else None,
+        "town": pa.town,
+        "state": pa.state,
+        "country": pa.country,
+        "subdivision_code": pa.subdivision_code,
+    }
+    field_names = {f.name for f in Address._meta.get_fields()}
+    if "address_line_1" in field_names:
+        lines = {
+            "address_line_1": pa.address_line_1,
+            "address_line_2": pa.address_line_2,
+            "address_line_3": pa.address_line_3,
+            "address_line_4": pa.address_line_4,
+        }
+    else:
+        street, number = _split_address_line_1(pa.address_line_1)
+        lines = {
+            "street": street,
+            "number": number,
+            "additional_address_line_1": pa.address_line_2,
+            "additional_address_line_2": pa.address_line_3,
+            "additional_address_line_3": pa.address_line_4,
+        }
+    return {**lines, **common}
 
 
 def forwards(apps: Apps, schema_editor: BaseDatabaseSchemaEditor | None) -> None:
@@ -212,19 +279,7 @@ def forwards(apps: Apps, schema_editor: BaseDatabaseSchemaEditor | None) -> None
         key = _addr_key(pa)
         addr_id = address_dedup.get(key)
         if addr_id is None:
-            street, number = _split_address_line_1(pa.address_line_1)
-            addr_id = Address.objects.create(
-                street=street,
-                number=number,
-                additional_address_line_1=pa.address_line_2,
-                additional_address_line_2=pa.address_line_3,
-                additional_address_line_3=pa.address_line_4,
-                zip_code=str(pa.zip_code) if pa.zip_code is not None else None,
-                town=pa.town,
-                state=pa.state,
-                country=pa.country,
-                subdivision_code=pa.subdivision_code,
-            ).id
+            addr_id = Address.objects.create(**_address_values(Address, pa)).id
             address_dedup[key] = addr_id
         party_id = contact_id_to_party_id.get(pa.person_id)
         if not party_id:

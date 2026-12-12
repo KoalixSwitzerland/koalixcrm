@@ -18,16 +18,33 @@ splits from the monolithic `crm` app.
 Safe to run on fresh databases: if tables don't exist, nothing is
 recorded and normal `migrate` proceeds as usual. Idempotent on already-
 current databases: migrations already recorded as applied are skipped.
+
+The command is also the guard of the one-way upgrade from 1.14.x. Order of the
+steps; none runs before an earlier one:
+
+1. classify the database (read only)
+2. abort if the database predates 1.14.x
+3. gate: the operator confirmed a backup (state 1.14 only)
+4. snapshot of the 1.14 data, unless skipped (state 1.14 only)
+5. rebuild ``django_migrations`` (SQLite only)
+6. rebuild ``id`` and ``_ptr_id`` columns (SQLite only)
+7. record already existing tables as applied migrations
+8. remind of an existing snapshot (successful runs only)
+
+Steps 1 to 4 write nothing but the snapshot artefact itself.
 """
 from __future__ import annotations
 
 import re
 from typing import Any
 
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
+
+from koalixcrm.upgrade_safeguard import classification, gate, messages, snapshot
+from koalixcrm.upgrade_safeguard.common import UpgradeSafeguardError
 
 CREATE_MODEL_OP_NAMES = ("CreateModel", "CreateModelIfNotExists")
 
@@ -54,6 +71,7 @@ class Command(BaseCommand):
     help = "Reconcile django_migrations for legacy/mid-refactor deployments."
 
     def handle(self, *args: Any, **options: Any) -> None:
+        self._guard_upgrade()
         recorder = MigrationRecorder(connection)
         self._upgrade_migrations_table_if_legacy()
         self._upgrade_legacy_id_columns()
@@ -78,6 +96,29 @@ class Command(BaseCommand):
             self._record_applied(app, name)
             applied.add(key)
 
+        snapshot.remind_if_snapshot_exists(connection)
+
+    def _guard_upgrade(self) -> None:
+        """Steps 1 to 4; any failure ends the command before anything is written."""
+        try:
+            state = classification.classify(connection)
+            if state is classification.State.OLDER:
+                raise CommandError(messages.older_than_1_14_message())
+            if state is not classification.State.V1_14:
+                return
+            gate.require_backup_confirmation()
+            if gate.is_snapshot_skipped():
+                snapshot.warn_snapshot_skipped()
+                return
+            created = snapshot.create_snapshot(connection)
+            self.stdout.write(messages.snapshot_created_message(created.location))
+        except CommandError:
+            raise
+        except UpgradeSafeguardError as exc:
+            raise CommandError(str(exc)) from exc
+        except Exception as exc:
+            raise CommandError(messages.unexpected_error_message(type(exc).__name__)) from exc
+
     def _upgrade_migrations_table_if_legacy(self) -> None:
         """Rebuild django_migrations if it uses the pre-Django-1.9 schema.
 
@@ -85,6 +126,8 @@ class Command(BaseCommand):
         breaks Django's own `MigrationRecorder.record_applied()`. Rebuild the
         table with the modern schema, preserving existing rows.
         """
+        if connection.vendor != "sqlite":
+            return
         if "django_migrations" not in connection.introspection.table_names():
             return
         with connection.cursor() as cursor:
@@ -167,6 +210,8 @@ class Command(BaseCommand):
         return False
 
     def _rebuild_sqlite_table(self, table_name: str, create_sql: str) -> None:
+        if connection.vendor != "sqlite":
+            return
         new_create_sql, count = LEGACY_ID_RE.subn(
             "id INTEGER PRIMARY KEY AUTOINCREMENT", create_sql, count=1,
         )

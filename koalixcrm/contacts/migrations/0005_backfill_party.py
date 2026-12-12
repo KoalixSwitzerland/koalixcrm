@@ -9,7 +9,7 @@ See ADR 0001 in KoalixSwitzerland/koalixcrm_system and issue #393.
 """
 from django.db import migrations
 
-from koalixcrm.contacts.backfill import forwards, reverse
+from koalixcrm.contacts.backfill import align_legacy_supplier_column, forwards, reverse
 
 
 class Migration(migrations.Migration):
@@ -19,5 +19,6 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RunPython(align_legacy_supplier_column, migrations.RunPython.noop),
         migrations.RunPython(forwards, reverse),
     ]

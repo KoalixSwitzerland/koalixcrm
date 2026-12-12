@@ -65,6 +65,14 @@ jobs:
             -f ./koalixcrm_system/docker-compose.yml \
             --profile unit-django down -v
 
+  # Proof of the safeguarded upgrade from 1.14.x (REQ-0043): reusable workflow,
+  # runs as matrix sqlite / postgresql. It needs no secrets.
+  upgrade-test:
+    name: Upgrade Test (1.14.x to v2)
+    uses: ./.github/workflows/upgrade-test.yml
+    permissions:
+      contents: read
+
   unit-celery-tests:
     runs-on: ubuntu-latest
     name: Unit Tests (Celery)
