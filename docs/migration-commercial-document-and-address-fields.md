@@ -1,5 +1,10 @@
 # Migration guide: CommercialDocument & Address field changes
 
+> **XSL selectors in this document.** The `field[@name='...']` / `object[@model='...']` selectors below
+> describe the pre-v2.0.0 `<django-objects>` XML. In v2.0.0 the PDF service emits `<koalixcrm-export>`;
+> the equivalent paths are in the section "XSLT template migration" of
+> [migration-v1.14.0-to-v2.0.0.md](migration-v1.14.0-to-v2.0.0.md#xslt-template-migration).
+
 ## Scope
 
 This change touches two models in koalixcrm:
@@ -188,8 +193,10 @@ test purposes.
 ## Acceptance criteria (for manual testing)
 
 1. `python manage.py migrate` runs cleanly on a fresh database.
-2. `python manage.py migrate` runs cleanly on a database populated by
-   v1.14.0 fixtures, and afterwards a sample of 5+ addresses shows the
+2. The upgrade of a database populated by 1.14.x runs cleanly
+   (`python manage.py sync_split_migrations`, then `python manage.py migrate`, with the
+   backup confirmation described in
+   [migration-v1.14.0-to-v2.0.0.md](migration-v1.14.0-to-v2.0.0.md)), and afterwards a sample of 5+ addresses shows the
    street/number split correctly under the configured `LANGUAGE_CODE`.
 3. `python manage.py check` reports no system errors.
 4. The Django admin pages for `Address`, `Party`, and `CommercialDocument`

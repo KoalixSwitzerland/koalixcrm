@@ -1,0 +1,116 @@
+# KoalixCRM v2.0.0 release notes
+
+v2.0.0 is a major release. It restructures the application, moves contacts into the party model, and adds
+infrastructure that operators must provide. **Read "Breaking changes for operators" before you upgrade.**
+
+- Upgrade guide (backup, gate, snapshot, restore): [migration-v1.14.0-to-v2.0.0.md](migration-v1.14.0-to-v2.0.0.md)
+- Your own XSL-FO document templates: [XSLT template migration](migration-v1.14.0-to-v2.0.0.md#xslt-template-migration)
+
+## Breaking changes for operators
+
+### Upgrade path and gate
+
+- Only 1.14.x installations can be upgraded in place; an older database is refused ("upgrade to 1.14.x first").
+  Action: update older installations to 1.14.x first.
+- The upgrade is one-way. There is no in-place downgrade. Action: take a backup and test on a copy.
+- Containers do not start against a 1.14.x database unless you confirm the backup. Action: set the variable
+  below for the upgrade run. The gate belongs to `sync_split_migrations` only; a direct `migrate` is not guarded.
+
+  ```bash
+  KOALIXCRM_V1_BACKUP_CONFIRMED=i-made-a-backup-before-upgrade-and-stored-it-safely
+  ```
+
+- Before the first schema change an automatic snapshot of the 1.14 data is taken (SQLite: a file next to the
+  database; PostgreSQL: the schema `koalixcrm_v1_snapshot`). Action: keep it until you have checked v2, then remove it
+  with `python manage.py v1_snapshot_delete --confirm-delete`. `KOALIXCRM_V1_SNAPSHOT=skip` skips the snapshot;
+  then only your own backup brings you back.
+- Details, restore procedures and troubleshooting: [upgrade guide](migration-v1.14.0-to-v2.0.0.md).
+
+### Operating model
+
+- v2.0.0 ships images for Django and Celery with a built-in production settings module,
+  `projectsettings.settings.production_docker_postgres_settings`, configured only by environment variables
+  (`SECRET_KEY` is mandatory, `DEBUG` is off by default, `DJANGO_ALLOWED_HOSTS` defaults to `localhost`).
+  Action: set the variables listed in the [upgrade guide](migration-v1.14.0-to-v2.0.0.md#environment-variables-of-the-django-image).
+- Orchestration is yours. v2.0.0 ships no Compose or Terraform files for production operation. Action: build
+  your own deployment from the images.
+- `koalixcrm-prod-container` stays at version 1.14 and does not update itself to v2. Action: operators of that
+  image follow
+  [the section for koalixcrm-prod-container](migration-v1.14.0-to-v2.0.0.md#operators-of-koalixcrm-prod-container-114);
+  the variables `SQL_ENGINE`, `SQL_DATABASE`, `SQL_USER`, `SQL_PASSWORD`, `SQL_HOST`, `SQL_PORT`, `SECRET_KEY`,
+  `DJANGO_ALLOWED_HOSTS` and `DEBUG` carry over.
+
+### New infrastructure
+
+| Service | Required for | Operator action |
+| --- | --- | --- |
+| Celery worker and beat (image `koalixcrm_celery`) | background processing | Run the worker image; set `CELERY_BROKER_URL`, `CELERY_SQS`, `AWS_REGION` (and `SQS_ENDPOINT_URL` for ElasticMQ) |
+| Message queue: SQS (for development and test ElasticMQ) | PDF export commands and Celery | Provide the queues; set `KOALIXCRM_MICROSERVICE_SQS` and `SQS_ENDPOINT_URL` for ElasticMQ |
+| FOP/PDF service (Java, `koalixcrm-fop-service`) | every PDF output | Run the service, give it the queue and the API access; migrate your XSL templates |
+| S3-compatible object storage | PDFs, media and document template files | Provide the buckets; set `S3_ENDPOINT_URL`, `S3_PDF_BUCKET`, `S3_MEDIA_BUCKET`, `S3_PUBLIC_ENDPOINT_URL` as needed |
+| OIDC provider | OIDC login, REST API authentication and the service account of the workers | Register clients; set `ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET`, `CELERY_WORKER_M2M_OIDC_ISSUER`, `CELERY_WORKER_M2M_CLIENT_ID`, `CELERY_WORKER_M2M_CLIENT_SECRET`, `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES`, `M2M_MICROSERVICE_GROUP_NAME`, `SITE_URL` |
+
+Data is organised in **workspaces**: every REST resource lives under a workspace. Setup: see
+[Local setup with Docker Desktop](setup-local-docker-desktop.md) and [Linux server install](setup-linux-server.md);
+the full variable table is in the [upgrade guide](migration-v1.14.0-to-v2.0.0.md#environment-variables-of-the-django-image).
+
+### Settings for pip installations
+
+`pip install koalix-crm` does not contain the package `projectsettings`; your settings module stays yours and must be
+updated. Python 3.11 or newer is required. Action: follow
+[pip installations](migration-v1.14.0-to-v2.0.0.md#pip-installations); run `sync_split_migrations` before
+`migrate` to get the gate and the snapshot.
+
+#### INSTALLED_APPS for pip installations
+
+| Entry | App label |
+| --- | --- |
+| `koalixcrm.core` | `core` |
+| `koalixcrm.contacts` | `contacts` |
+| `koalixcrm.products` | `products` |
+| `koalixcrm.stock` | `stock` |
+| `koalixcrm.contracts` | `contract_object_management` |
+| `koalixcrm.reporting` | `reporting` |
+| `koalixcrm.accounting` | `accounting` |
+| `koalixcrm.djangoUserExtension` | `djangoUserExtension` |
+| `koalixcrm.subscriptions` | `subscriptions` |
+
+Also required: `grappelli.dashboard`, `grappelli`, `filebrowser`, `rest_framework`, `django_filters`,
+`drf_spectacular`, `storages`.
+
+The app `crm` is removed. Its content moved to `contacts` (contacts, addresses), `core` (shared value objects such
+as currency, unit, tax, and cross-cutting infrastructure), `products`, `contract_object_management`
+(`koalixcrm.contracts`) and `reporting`; `stock` is new. Database table names keep the `crm_` prefix.
+Action: remove `koalixcrm.crm` from `INSTALLED_APPS`, add the entries above.
+
+New or changed settings keys a pip installation sets:
+
+- `MIDDLEWARE`: `koalixcrm.core.middleware.workspace_context.WorkspaceContextMiddleware` (new) and
+  `koalixcrm.core.middleware.timezoneMiddleware.TimezoneMiddleware` (moved from `koalixcrm.crm`)
+- `TEMPLATES`: context processor `koalixcrm.core.context_processors.workspace_context`
+- `AUTHENTICATION_BACKENDS`, `REST_FRAMEWORK` (authentication, pagination, filters), `SPECTACULAR_SETTINGS`,
+  `LOGIN_URL`
+- `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES`, `M2M_MICROSERVICE_GROUP_NAME`
+- the keys of `projectsettings/settings/v2_service_settings.py`: `S3_ENDPOINT_URL`, `S3_PDF_BUCKET`,
+  `S3_MEDIA_BUCKET`, `S3_PUBLIC_ENDPOINT_URL`, `PRESIGNED_DOWNLOAD_URL_EXPIRY`, `ADMIN_OIDC_ISSUER`,
+  `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET`, `CELERY_WORKER_M2M_OIDC_ISSUER`,
+  `CELERY_WORKER_M2M_CLIENT_ID`, `CELERY_WORKER_M2M_CLIENT_SECRET`, `SITE_URL`
+
+#### REST paths
+
+Every REST path now has a workspace segment: `/<service>/api/v1/<workspace_id>/...`, for example
+`/koalixcrm_contacts/api/v1/<workspace_id>/...`; the services are `koalixcrm_accounting`, `koalixcrm_contacts`,
+`koalixcrm_products`, `koalixcrm_stock`, `koalixcrm_core`, `koalixcrm_contracts` and `koalixcrm_reporting`.
+Action: change the URLs of your clients.
+
+### XSL templates
+
+Every XSL-FO template of 1.14.x (your own and the default templates of releases before v2.0.0) must be migrated
+for v2.0.0; the PDF service otherwise ends with "Document is empty". Action: follow
+[XSLT template migration](migration-v1.14.0-to-v2.0.0.md#xslt-template-migration).
+
+### Data model and API
+
+- Contacts, customers and suppliers live in the party model; the legacy contact tables are removed by the
+  migrations. Action: verify the data on a copy before the upgrade (see the guide).
+- The REST API has no backward compatibility with 1.14.x. Action: adapt every API client.

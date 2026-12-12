@@ -1,723 +1,843 @@
-# Migration guide: koalixcrm v1.14.0 → v2.0.0
+# Upgrade guide: KoalixCRM 1.14.x to v2.0.0
 
-## Audience
+This is the single guide for upgrading an existing KoalixCRM 1.14.x installation to v2.0.0. There is exactly
+one upgrade path: **in place**, with `sync_split_migrations` followed by `migrate`. The release notes list
+everything else that changes for operators: [release-notes-v2.0.0.md](release-notes-v2.0.0.md).
 
-The next engineer who has to:
+| You run | Read |
+| --- | --- |
+| The Docker images of this repository | [Container path](#container-path) |
+| The image of `koalixcrm-prod-container` (1.14) | [Operators of koalixcrm-prod-container](#operators-of-koalixcrm-prod-container-114) |
+| The PyPI package `koalix-crm` with your own settings | [pip installations](#pip-installations) |
+| Your own XSL-FO document templates | [XSLT template migration](#xslt-template-migration) |
 
-- ship the v2.0.0 release to an existing deployment, or
-- perform a further app split / model move on top of what v2.0.0 started.
+## Prerequisites and ground rules
 
-Read the "Idea" section first — the rest only makes sense once you have
-the mental model.
+- **Only 1.14.x can be upgraded.** A database older than 1.14.x is refused with "upgrade to 1.14.x first".
+  Update such an installation to 1.14.x first (see "Update from version 1.12 to 1.14" in the
+  [README](../README.md)), then follow this guide.
+- **The upgrade is one-way.** v2.0.0 migrates the schema and moves contacts into the party model; the database
+  has no downgrade. The way back is a snapshot or your own backup ([Restore](#restore)).
+- **Back up first, and test on a copy.** [Back up](#1-back-up-the-database) and
+  [test the upgrade on a copy](#2-test-the-upgrade-on-a-copy-of-the-database) before you touch production.
+- **Prepare the new infrastructure.** v2.0.0 needs Celery workers, a message queue (SQS or ElasticMQ),
+  S3-compatible storage, the PDF service and an OIDC provider. See the release notes.
+- **Orchestration is yours.** This repository ships no Compose or Terraform files for production operation.
 
-## The idea
+## 1. Back up the database
 
-koalixcrm v1.x was a monolithic Django project: every business model
-lived in a single app (historically `crm`). v2.0.0 completes a multi-step
-refactor that breaks that monolith into focused apps:
+Stop the application so no write is in flight, then take a backup and store it somewhere safe (not on the
+same disk as the database).
 
-```
-contacts               Contact, Customer, Supplier, Person,
-                       CustomerGroup, CustomerBillingCycle, Call,
-                       postal/phone/email addresses
-accounting             accounts, bookings, periods, product categories
-core                   shared value objects (Currency, Unit, Tax,
-                       CurrencyTransform, UnitTransform) +
-                       cross-cutting infrastructure (PDFExportProcess,
-                       timezone middleware, documents/, exceptions,
-                       const, signals, locale, templates, static)
-products               ProductType, Product, Price, ProductPrice,
-                       CustomerGroupTransform
-contract_object_management
-                       Contract, CommercialDocument, Quote, Invoice,
-                       DeliveryNote, PurchaseOrder, PaymentReminder, …
-reporting              Project, Task, Agreement, Estimation, Resource,
-                       ReportingPeriod, …
-djangoUserExtension    DocumentTemplate family, TemplateSet,
-                       UserExtension, TextParagraphInDocumentTemplate
+SQLite (file copy):
+
+```bash
+cp /path/to/db.sqlite3 /path/to/db.sqlite3.backup
 ```
 
-The `crm` app is gone; its contents were split into `contacts` (the
-contact domain) and `core` (the shared infrastructure). The former
-`settings` app was renamed to `core` to avoid the naming collision with
-`django.conf.settings`.
+PostgreSQL:
 
-Two invariants let this refactor roll out without rewriting the data:
-
-1. **`db_table` names are preserved.** The models now live in different
-   apps, but every table keeps its legacy name (`crm_currency`,
-   `crm_unit`, `crm_tax`, `crm_producttype`, `crm_salesdocument`, …).
-   That means the underlying SQL schema is untouched across the split,
-   and the data continues to live where it always did.
-
-2. **Migrations use `CreateModelIfNotExists` / `AddFieldIfNotExists`.**
-   See `koalixcrm/migration_utils.py`. These custom operations are
-   schema-safe no-ops when the target already exists. That lets a "new"
-   initial migration (e.g. `settings.0001_initial`) run against a
-   legacy database without colliding with the table the monolith
-   already created.
-
-The migration graph is consistent for fresh installs because the split
-migrations declare proper cross-app dependencies (e.g.
-`products.0001_initial` depends on `settings.0001_initial`). The catch
-— and the reason this document exists — is that legacy deployments have
-a `django_migrations` table that does not know about those new
-migrations. That is what the reconciliation tooling is for.
-
-## What v2.0.0 contains
-
-1. The `core` app (new in v2.0.0): owns the shared value objects
-   (`Currency`, `Unit`, `Tax`, `CurrencyTransform`, `UnitTransform`) plus
-   the cross-cutting infrastructure that used to live in `crm`:
-   `PDFExportProcess`, the timezone middleware, `documents/pdf_export`,
-   `exceptions`, `const`, `inlinemixin`, legacy HTML views, the
-   reporting URL config, templates, static assets, and management
-   commands.
-2. The `contacts` app (new in v2.0.0): owns the contact domain split
-   out of `crm` — `Contact`, `Customer`, `Supplier`, `Person`,
-   `CustomerGroup`, `CustomerBillingCycle`, `Call`, and postal / phone /
-   email addresses plus their admin / serializer / viewset.
-3. `core.0001_initial`, `core.0002_transforms`,
-   `core.0003_pdf_export_process_links`, and
-   `core.0004_pdf_export_process` migrations. PDFExportProcess lives in
-   its own migration (not `core.0001_initial`) so that
-   `sync_split_migrations` can auto-record `core.0001_initial` on the
-   legacy 2019-era DB, which has `crm_currency`/`crm_unit`/`crm_tax`
-   but no `crm_pdfexportprocess`.
-4. `contacts.0001_initial`, `contacts.0002_initial`,
-   `contacts.0003_add_postaladdress_subdivision_code` migrations.
-5. `core_api_py/` REST façade (renamed from the former
-   `settings_api_py/`) and `contacts_api_py/` REST façade (renamed from
-   the former `crm_api_py/`). URL routing in
-   `projectsettings/urls.py` pulls value-object viewsets from
-   `core_api_py` and contact viewsets from `contacts_api_py`.
-6. `sync_split_migrations` management command (in
-   `koalixcrm/core/management/commands/`) — the operator-facing tool
-   that makes legacy databases consistent with the new migration graph.
-7. Both Docker entrypoints (`docker/dev/entrypoint.sh`,
-   `docker/prod/entrypoint.sh`) run `sync_split_migrations` before
-   `migrate`.
-
-## The upgrade path for operators
-
-One command, idempotent, safe on fresh installs:
-
-```
-python manage.py sync_split_migrations
-python manage.py migrate --noinput
+```bash
+pg_dump --format=custom --file=koalixcrm-backup.dump <database>
 ```
 
-This is exactly what the container entrypoints do. Running it a second
-time is a no-op.
+Add `--host`, `--port` and `--username` as usual. Check that the backup is usable: for PostgreSQL restore it
+into a scratch database (`createdb koalixcrm_scratch`, then
+`pg_restore --no-owner --dbname=koalixcrm_scratch koalixcrm-backup.dump`).
 
-## What `sync_split_migrations` does (and why)
-
-Source: `koalixcrm/settings/management/commands/sync_split_migrations.py`.
-
-The command runs three steps, in order, before any schema changes from
-`migrate`:
-
-### 1. Rebuild `django_migrations` if it uses the pre-Django-1.9 schema
-
-Very old SQLite deployments (pre-2016) have:
+Write down these numbers now; the [restore checks](#restore) and the [verification](#verify-the-upgrade) use them:
 
 ```sql
-CREATE TABLE django_migrations (
-    id INTEGER NOT NULL,        -- no PRIMARY KEY, no AUTOINCREMENT
-    app TEXT NOT NULL,
-    name TEXT NOT NULL,
-    applied TEXT NOT NULL
-)
+SELECT count(*) FROM crm_contact;
+SELECT count(*) FROM crm_person;
+SELECT count(*) FROM django_migrations;
 ```
 
-Django's own `MigrationRecorder.record_applied()` tries
-`Migration.objects.create(app=…, name=…)`, which inserts `NULL` for
-`id` and fails with `NOT NULL constraint failed`. The command detects
-this (no `PRIMARY KEY` / `AUTOINCREMENT` in the `CREATE TABLE` SQL),
-drops the table, lets Django recreate it with the modern schema, and
-reinserts every row.
+## The gate variable
 
-### 2. Rebuild tables whose `id` column isn't `INTEGER PRIMARY KEY`
+A 1.14.x database is only migrated when you confirm the backup with this variable. Any other value, or no
+value, refuses the upgrade. The comparison is exact.
 
-Same vintage: many tables were created with `id integer NOT NULL`
-instead of `id INTEGER PRIMARY KEY AUTOINCREMENT`. In SQLite these are
-different things — the former is *not* an alias for ROWID, and SQLite's
-`PRAGMA foreign_key_check` rejects any new table that FK-references it.
-That blocked `contract_object_management.0003_add_sales_document_media`
-(and future FK-adding migrations) with
-`foreign key mismatch - "crm_salesdocumentmedia" referencing
-"crm_salesdocument"`.
-
-For every SQLite table whose `CREATE TABLE` SQL matches
-`id integer NOT NULL` (case-insensitive, whitespace-tolerant, no
-`PRIMARY KEY` present), the command performs the standard SQLite 12-step
-rebuild: `PRAGMA foreign_keys=OFF` → create `<table>__sync_split_tmp`
-with `id INTEGER PRIMARY KEY AUTOINCREMENT` → `INSERT … SELECT *` →
-drop original → rename temp → recreate indexes from `sqlite_master` →
-`PRAGMA foreign_keys=ON`. Row id values are preserved.
-
-This step is SQLite-only; PostgreSQL deployments never had this problem.
-
-### 3. Record `django_migrations` entries for tables that already exist
-
-Walk the current migration graph. For every migration that isn't
-already recorded as applied, look at its `CreateModel` /
-`CreateModelIfNotExists` operations. If every `db_table` those
-operations would create is already present in the database, record the
-migration as applied. This is a generalised `migrate --fake-initial`
-that isn't restricted to initial migrations, so it handles the chain of
-dependencies that crossed app boundaries during the split.
-
-On a 2019-era monolithic database the output is:
-
-```
-Recorded core.0001_initial as applied.
-Recorded core.0002_transforms as applied.
-Recorded contacts.0001_initial as applied.
-Recorded contacts.0002_initial as applied.
-Recorded products.0001_initial as applied.
-Recorded contract_object_management.0001_initial as applied.
-Recorded contract_object_management.0002_initial as applied.
-Recorded reporting.0001_initial as applied.
+```bash
+KOALIXCRM_V1_BACKUP_CONFIRMED=i-made-a-backup-before-upgrade-and-stored-it-safely
 ```
 
-After that, `migrate` sees a consistent history and applies only the
-genuinely new migrations — e.g.
-`contacts.0003_add_postaladdress_subdivision_code`,
-`core.0003_pdf_export_process_links`,
-`core.0004_pdf_export_process`,
-`contract_object_management.0003_add_sales_document_media`,
-`djangoUserExtension.0002_documenttemplate_s3_file_fields`.
-`core.0004_pdf_export_process` creates `crm_pdfexportprocess` on
-legacy DBs that don't have it yet; on DBs already migrated past it the
-`CreateModelIfNotExists` guard makes it a no-op.
+The gate and the snapshot belong to `sync_split_migrations`
+(`koalixcrm/core/management/commands/sync_split_migrations.py`). They apply only to a 1.14.x database; an empty
+database (fresh install) and a database that is already v2 pass without the variable.
 
-## How to do further splits or moves
+## What happens on start
 
-This is the reason this document matters. If you need to pull another
-group of models out of an existing app — say, moving `Call` out of
-`contacts` into its own app — do it like this:
+`sync_split_migrations` runs before `migrate` (the container entrypoint does this for you). Steps in order; steps
+1 to 4 write nothing except the snapshot itself:
 
-1. **Keep the `db_table` name.** Set
-   `class Meta: db_table = "crm_customerbillingcycle"` (or whatever the
-   existing legacy name is). This is what makes the refactor transparent
-   to the schema.
+| Step | What | If it fails |
+| --- | --- | --- |
+| 1 | Classify the database (read only): empty, v2, 1.14.x or older | the run stops, nothing is changed |
+| 2 | Older than 1.14.x: stop | "upgrade to 1.14.x first" |
+| 3 | Gate: the variable above must be set (1.14.x only) | the run stops, nothing is changed |
+| 4 | Snapshot of the 1.14 data, unless skipped (1.14.x only) | the run stops, nothing is changed |
+| 5 to 7 | Reconcile `django_migrations` and, on SQLite, legacy `id` columns | not rolled back; the snapshot stays |
+| 8 | On success: remind in the log that a snapshot exists | a failed check is logged, the run continues |
 
-2. **Mirror the app layout.** Look at the `settings` app for the
-   reference shape: `admin/`, `models/`, `views/`, `serializers/`,
-   `factory/`, `signals/`, `migrations/`. Each concern is a separate
-   file re-exported from `__init__.py`.
+Then `migrate` applies the v2 migrations. A failure in step 5 or later, or in `migrate`, does not undo anything:
+the snapshot and your own backup are the way back.
 
-3. **Write the new app's `0001_initial` with `CreateModelIfNotExists`.**
-   Copy the field definitions from the existing migration that created
-   the table. Use the custom operations from `koalixcrm/migration_utils.py`
-   so the migration is a safe no-op against legacy databases.
+### The snapshot
 
-4. **Rewrite the donor app's migration.** Remove the moved operations
-   from the donor app's migration(s) and add a dependency on the new
-   app's initial migration. `CreateModelIfNotExists` elsewhere will
-   prevent re-creation conflicts against existing databases.
+Before the first schema change the upgrade copies the 1.14 data:
 
-5. **Handle circular dependencies by splitting migrations.** The
-   `core` ↔ `products` split needed this: `CurrencyTransform` and
-   `UnitTransform` reference `products.ProductType`, but
-   `products.ProductType` references `core.Unit` and `core.Tax`.
-   Solution: three migrations in order `core.0001_initial` (creates
-   Currency/Unit/Tax) → `products.0001_initial` (creates ProductType et
-   al.) → `core.0002_transforms` (creates CurrencyTransform /
-   UnitTransform). If your split has the same shape, use the same
-   pattern.
+| Database | Snapshot | Where |
+| --- | --- | --- |
+| SQLite | a complete database file | `<db>.v1.14-backup-<YYYYMMDDTHHMMSSZ>.sqlite3` next to the database file (UTC time stamp) |
+| PostgreSQL | a copy of every table of the Django schema (data only, no indexes, constraints or sequences) | schema `koalixcrm_v1_snapshot` in the same database |
 
-6. **Update every downstream FK string.** Grep the codebase for the old
-   `"app.Model"` strings in FKs and migration files; replace them with
-   the new app label. The previous split touched
-   `contracts/models/*`, `reporting/models/*`, `djangoUserExtension/models/*`,
-   their migrations, tests, factories, and serializers — expect similar
-   scope.
+- The copy is verified (integrity check and row counts per table); a snapshot that cannot be verified aborts
+  the run. An existing snapshot is never overwritten: an existing PostgreSQL schema
+  `koalixcrm_v1_snapshot` aborts the run.
+- SQLite: keep the database directory on a volume. A snapshot written inside a container's own file system is
+  gone with the container. You need free disk space of about the size of the database.
+- PostgreSQL: the database user needs no superuser rights, but `CREATE` on the database and `SELECT` on all
+  tables of the Django schema. You need free space of about the size of the data.
+- Skip the snapshot only if your own backup is enough. Then returning to 1.14.x is only possible from that backup.
 
-6.1 **If you're pulling models out of a legacy-era app whose
-   `db_table` prefix is `crm_`, keep the prefix.** Every Meta on the
-   moved model must set `db_table = "crm_<modelname>"` explicitly, AND
-   every `CreateModelIfNotExists` in the new migration must include
-   `'db_table': 'crm_<modelname>'` in its `options`. Otherwise
-   `sync_split_migrations` will compare against the Django-inferred
-   `<app>_<modelname>` and skip the migration on legacy DBs, and
-   `makemigrations` will generate a phantom `AlterModelTable` migration
-   renaming the legacy tables.
+  ```bash
+  KOALIXCRM_V1_SNAPSHOT=skip
+  ```
 
-7. **Update the API surface if applicable.** v2.0.0 introduced
-   `core_api_py` as a dedicated REST façade for core-owned entities
-   (renamed from `settings_api_py`) and `contacts_api_py` as the
-   contact-domain façade (renamed from `crm_api_py`). If your split has
-   a client-facing REST surface, mirror that: move the viewsets, DTOs,
-   and client methods to a new `<app>_api_py` package, and update
-   `projectsettings/urls.py` routes to import from it.
+  Only the exact value `skip` counts; every other value counts as not set.
+- While a snapshot exists, every successful run of `sync_split_migrations` logs a reminder with its location and
+  the delete command. Remove the snapshot once you have checked v2 ([Snapshot status and delete](#snapshot-status-and-delete)).
 
-8. **`sync_split_migrations` will keep working automatically.** The
-   command walks the graph dynamically — it doesn't hard-code app
-   names. As long as step 3 uses `CreateModelIfNotExists`, the new
-   migration will be recorded as applied on legacy databases without
-   any change to the command.
+### Plain `migrate` is not guarded
 
-9. **Verify on a copy of the legacy DB.** The reference databases are
-   in `/app/koalixcrm_data/db/`:
-   - `auftraegekoalixnet_20230101.sqlite3` — 2019-era monolithic schema,
-     the hardest case. If this migrates cleanly, most deployments will.
-   - `olddb.sqlite3` — post-products-split, pre-settings-split.
-   Workflow:
-   ```
-   cp /app/koalixcrm_data/db/auftraegekoalixnet_20230101.sqlite3 /tmp/test.sqlite3
-   DJANGO_SETTINGS_MODULE=projectsettings.settings.development_docker_sqlite_settings \
-     python manage.py sync_split_migrations     # point DATABASES at /tmp/test.sqlite3
-   DJANGO_SETTINGS_MODULE=projectsettings.settings.development_docker_sqlite_settings \
-     python manage.py migrate --noinput
-   ```
-   Then spot-check row counts against the original. Re-run
-   `sync_split_migrations` and `migrate` a second time — both must be
-   no-ops.
+`python manage.py migrate` run by hand is deliberately **not** protected: it neither asks for the gate nor
+takes a snapshot. That is the expert path; whoever runs it takes their own backup. Always run
+`sync_split_migrations` first.
 
-## Upgrading contacts data to the Party model
+## 2. Test the upgrade on a copy of the database
 
-In addition to splitting the monolith, v2.0.0 restructures `Contact`,
-`Customer`, `Supplier`, `Person`, `CustomerGroup`, and the
-postal / phone / email satellite tables into a single **Party data
-model** (ADR 0001 in `koalixcrm-system`, and
-`PLAN_contact_party_data_model.md`). This is a one-way, data-preserving
-migration. The v2.0.0 migration graph runs three phases in order:
+Never run the first upgrade against production. Run the complete procedure on a copy with the same v2 images
+and the same settings, only `SQL_DATABASE` (or the SQLite file) pointing at the copy:
 
-1. **Create** the new Party tables (`contacts.0004_party_data_model`).
-   Additive, empty rows, no legacy impact.
-2. **Copy** every legacy row into the new tables
-   (`contacts.0005_backfill_party`). Legacy tables are still
-   authoritative; new tables mirror them.
-3. **Verify** every invariant holds before the destructive step
-   (`contacts.0006_verify_ready_for_cutover`). If any count mismatches,
-   the verify migration raises `BackfillVerificationError` and `migrate`
-   aborts *before* any legacy table is dropped.
-4. **Drop** the legacy tables + FK columns (later migrations in #395).
+- SQLite: copy the file and point `SQL_DATABASE` at the copy.
+- PostgreSQL: restore your `pg_dump` backup into a new database (`createdb koalixcrm_copy`, then
+  `pg_restore --no-owner --dbname=koalixcrm_copy koalixcrm-backup.dump`).
 
-Step 3 is the last chance to catch data issues while both sides of the
-mapping still exist. On a healthy DB it's a ~100-ms read-only sweep;
-on an unhealthy DB it prints a list of remediation hints and refuses
-to proceed.
+Check the result as described in [Verify the upgrade](#verify-the-upgrade), note how long it takes, and
+open a few documents and PDFs.
 
-### Dry-run the migration on a DB copy before deploying
+If `migrate` stops with a `BackfillVerificationError` (raised by `contacts.0006_verify_ready_for_cutover`),
+the contact data of 1.14.x contains rows the migration cannot map (typically orphaned address rows, duplicate
+customers, or persons without a contact). Nothing destructive has run at that point. Print the table of
+checks in the v2 environment:
 
-**Never** upgrade production without running this on a copy first:
-
-```
-cp /path/to/production.sqlite3 /tmp/test.sqlite3
-# …point DATABASES at /tmp/test.sqlite3…
-python manage.py migrate contacts 0005_backfill_party    # up to backfill
-python manage.py contacts_backfill_reconcile             # run every invariant
-
-# If the reconcile exits 0, go ahead:
-python manage.py migrate                                  # runs the rest
-```
-
-`contacts_backfill_reconcile` runs the same verifier as the migration,
-but as a standalone command — so it's safe to invoke repeatedly while
-diagnosing, and it prints a full table of every invariant (passed and
-failed) before exiting with the appropriate status code.
-
-### What the verify step checks
-
-| # | Invariant | Why it matters |
-|---|---|---|
-| 1 | `Party.count == legacy Contact.count + legacy Person.count` | Every legacy row produced exactly one new Party. |
-| 2 | `Organization.count == legacy Contact.count` | Every org-like legacy Contact became an Organization. |
-| 3 | `PartyContact.count == legacy Person.count` | Every legacy Person became a natural-person Party. |
-| 4 | `PartyRole(customer).count == legacy Customer.count` | Every legacy Customer has an active customer role. |
-| 5 | `PartyRole(supplier).count == legacy Supplier.count` | Every legacy Supplier has an active supplier role. |
-| 6 | `OrganizationMembership.count == legacy ContactPersonAssociation.count` | Every person-at-company link is preserved. |
-| 7 | `AddressAssignment.count >= legacy PostalAddressForContact.count` | Every postal address migrated (`>=` because new addresses are dedup'd across parties). |
-| 8 | `EmailAssignment.count >= legacy EmailAddressForContact.count + Person.email-having` | Same for emails (person.email promoted). |
-| 9 | `PhoneAssignment.count >= legacy PhoneAddressForContact.count + Person.phone-having` | Same for phones. |
-| 10 | `PartyGroup.count == legacy CustomerGroup.count` | Every legacy CustomerGroup became a PartyGroup. |
-| 11 | Every `Contract` with `default_customer` has `buyer_party` set | FK rewire from v2.0.0 PR #394 phase A. |
-| 12 | Every `Contract` with `default_supplier` has `supplier_party` set | Same. |
-| 13 | Every `CommercialDocument` with `customer` has `party` set | Same — and `party` becomes NOT NULL right after. |
-| 14 | Every `Price` with `customer_group` has `party_group` set | FK rewire from PR #394 phase B. |
-| 15 | Every `CustomerGroupTransform` has both `from_/to_party_group` set | Same — NOT NULL right after. |
-
-### What to do when a check fails
-
-**Roll the DB copy back to v1.14.0 and fix the source data there.** The
-backfill is deterministic; if the new Party tables are short, the
-legacy tables had data the migration couldn't resolve — usually
-orphans, duplicates, or `NULL` fields that v1.14.0 allowed but v2.0.0's
-tighter constraints don't.
-
-Concrete remediations per category of failure:
-
-- **Count invariants (#1–#10) off by one-or-more.** Usually caused by:
-  - *Orphan satellite rows* (e.g. a `PostalAddressForContact` whose
-    `person_id` points at a Contact that was hard-deleted in the old
-    admin). Fix: in v1.14.0 admin, either reassign the orphan to a
-    valid Contact or delete it.
-  - *Duplicate Customer / Supplier rows* for the same natural person.
-    Fix: merge them in v1.14.0 admin (copy the satellites onto the
-    survivor, delete the duplicates).
-  - *Person rows that no longer belong to a Contact* (M2M cleared but
-    Person kept around). Fix: delete the Person row if it's no longer
-    used, or re-associate it with the correct Contact.
-- **FK-rewire invariants (#11–#15) report "N legacy FKs, M−N < N new
-  FKs".** The legacy FK points at a Customer / Supplier /
-  CustomerGroup row that was *not* migrated into the new Party
-  tables — usually because the source row was deleted between the
-  backfill and the verify (which shouldn't happen within one `migrate`
-  invocation). If this occurs on a production DB, restore from backup
-  before retrying.
-
-After remediation:
-
-```
-# still on the DB copy:
-python manage.py migrate contacts 0004_party_data_model --fake       # unwind verify + backfill
-python manage.py migrate contacts zero --fake                         # only if doing a full reset
-# or simpler — drop /tmp/test.sqlite3, re-copy from production, repeat:
-cp /path/to/production.sqlite3 /tmp/test.sqlite3
-python manage.py migrate contacts 0005_backfill_party
+```bash
 python manage.py contacts_backfill_reconcile
 ```
 
-Only deploy v2.0.0 to production once `contacts_backfill_reconcile`
-exits green on a fresh copy.
+Restore the copy to 1.14.x ([Restore](#restore)), fix the source data there (in the 1.14.x admin), take a new
+backup and try again. Only upgrade production once the run on a fresh copy is green.
 
-### Why we gate the destructive migrations on this check
+## Container path
 
-After step 4 the legacy `crm_contact` / `crm_customer` / `crm_supplier`
-/ `crm_person` / `crm_customergroup` tables and the legacy FK columns
-on documents and prices are **gone**. If the backfill missed a row and
-we drop the source table, that row's data is irrecoverable from the
-running application — restoring from a backup is the only option. The
-verify migration makes that scenario loud-and-fast instead of
-silent-and-late: if the counts don't match, the destructive migrations
-never run.
+v2.0.0 publishes one image for Django and one for Celery:
 
-## Things to be aware of
+| Image | Role |
+| --- | --- |
+| `ghcr.io/koalixswitzerland/koalixcrm_django` | web application (Gunicorn); runs `sync_split_migrations` and `migrate` on start |
+| `ghcr.io/koalixswitzerland/koalixcrm_celery` | Celery worker (with embedded beat) |
 
-- **Do not `amend` or squash the split migrations after release.**
-  Once `settings.0001_initial` is recorded in a production
-  `django_migrations` table, renaming or splitting it further will
-  re-introduce the "applied before its dependency" class of errors. Add
-  *new* migrations instead.
+Pin an explicit version tag (for example `2.0.0`), never `latest`. The PDF service is a separate project
+(`koalixcrm-fop-service`, image `ghcr.io/koalixswitzerland/koalixcrm_pdf_service`) with its own configuration.
 
-- **`sync_split_migrations` only records migrations whose tables fully
-  exist.** If you ship a migration that only adds columns (no
-  `CreateModel`), that migration will *not* be auto-recorded and must
-  run normally. That's usually what you want; the unusual case is
-  dropping/renaming operations applied manually on a production DB,
-  where you'll have to mark the migration applied by hand.
+The Django image starts `docker/prod/entrypoint.sh`: `sync_split_migrations`, `migrate --noinput`,
+`collectstatic --noinput`, then Gunicorn. A non-zero exit of one of the first two steps ends the container
+before the application starts; the message is in the container output. The default settings module is the
+built-in `projectsettings.settings.production_docker_postgres_settings`, which is configured only through
+environment variables (`projectsettings/settings/production_docker_postgres_settings.py` and
+`projectsettings/settings/v2_service_settings.py`). It contains no operator-specific value.
 
-- **The SQLite `id` rebuild is bounded by a regex.** It matches
-  `id integer NOT NULL` (without `PRIMARY KEY`). Tables declared with
-  any other legacy id shape — e.g. a composite key, or
-  `rowid integer primary key` with a surrogate `id` — won't be
-  rewritten automatically. Inspect `_needs_id_upgrade` /
-  `_rebuild_sqlite_table` and extend if you hit such a case.
+Procedure:
 
-- **PostgreSQL deployments take only step 3.** Step 1 (Django <1.9
-  `django_migrations` schema) and step 2 (SQLite id rebuild) don't
-  apply. The command guards each step with the appropriate vendor /
-  schema check, so it's safe to run everywhere.
+1. Back up and test on a copy (above).
+2. Set the gate variable ([above](#the-gate-variable)) in the environment of the Django container.
+3. Replace the 1.14 container by the v2 Django image, start the Celery image and the other services, and
+   start. Watch the log until Gunicorn is up.
+4. [Verify the upgrade](#verify-the-upgrade).
 
-- **Fresh installs are unaffected.** On an empty database,
-  `sync_split_migrations` finds no tables to reconcile, records
-  nothing, and `migrate` runs the full graph from scratch.
+### Environment variables of the Django image
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SECRET_KEY` | none, **mandatory** | Django secret key; the container does not start without it |
+| `DEBUG` | off | on only for `true`, `1` or `yes` (any case) |
+| `DJANGO_ALLOWED_HOSTS` | `localhost` | host names, separated by spaces or commas |
+| `SQL_ENGINE` | `django.db.backends.postgresql` | database backend; `django.db.backends.sqlite3` works with only `SQL_DATABASE` set |
+| `SQL_DATABASE`, `SQL_USER`, `SQL_PASSWORD`, `SQL_HOST`, `SQL_PORT` | empty | database connection (for SQLite `SQL_DATABASE` is the file path) |
+| `KOALIXCRM_V1_BACKUP_CONFIRMED` | none | [gate](#the-gate-variable); only needed for the upgrade run |
+| `KOALIXCRM_V1_SNAPSHOT` | none | `skip` skips the snapshot |
+| `S3_ENDPOINT_URL` | none (AWS S3) | object storage endpoint; set for MinIO or other S3-compatible storage |
+| `S3_PDF_BUCKET` | `koalixcrm-pdf-exports` | bucket for generated PDFs |
+| `S3_MEDIA_BUCKET` | value of `S3_PDF_BUCKET` | bucket for media files |
+| `S3_PUBLIC_ENDPOINT_URL` | none | endpoint the browser uses for presigned URLs, when it differs from `S3_ENDPOINT_URL` |
+| `PRESIGNED_DOWNLOAD_URL_EXPIRY` | `300` | lifetime of presigned download URLs in seconds |
+| `ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET` | none | OIDC client for the admin login |
+| `CELERY_WORKER_M2M_OIDC_ISSUER`, `CELERY_WORKER_M2M_CLIENT_ID`, `CELERY_WORKER_M2M_CLIENT_SECRET` | none | machine-to-machine client of the workers |
+| `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES` | none | token validation for the REST API (audiences comma-separated) |
+| `M2M_MICROSERVICE_GROUP_NAME` | empty | name of the auth group that identifies the service account |
+| `SITE_URL` | empty | public base URL, used for OAuth callback URLs |
+| `KOALIXCRM_LANGUAGE_CODE` | `en-us` | UI language |
+| `SQS_ENDPOINT_URL` | none (AWS SQS) | queue endpoint; set for ElasticMQ |
+| `KOALIXCRM_MICROSERVICE_SQS` | `koalixcrm-microservice-sqs` | name of the queue that receives the PDF export commands |
+| `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | none | AWS access; with `S3_ENDPOINT_URL` set the access key pair defaults to the MinIO development credentials, so always set your own |
+| `GUNICORN_WORKERS`, `GUNICORN_TIMEOUT` | `3`, `120` | Gunicorn settings |
+| `DJANGO_SETTINGS_MODULE` | `projectsettings.settings.production_docker_postgres_settings` | override only if you build your own image |
+
+The Celery image reads `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `CELERY_SQS` (queue name),
+`SQS_ENDPOINT_URL`, `AWS_REGION` and `KOALIXCRM_MICROSERVICE_SQS`.
+
+## Operators of koalixcrm-prod-container (1.14)
+
+The repository `koalixcrm-prod-container` and its image
+`ghcr.io/koalixswitzerland/koalixcrm-prod-container` cover **version 1.14 only**. That image never updates
+itself to v2: it keeps installing 1.14 and starts with a plain `migrate`. You move to the v2 images of this
+repository yourself, against your existing PostgreSQL database.
+
+What to do:
+
+1. Back up and test on a copy (above).
+2. Take the environment of your running 1.14 container. The names and values carry over unchanged:
+
+   | 1.14 variable | In v2 |
+   | --- | --- |
+   | `SQL_ENGINE` | same name and value; default `django.db.backends.postgresql` |
+   | `SQL_DATABASE` | same name and value (database name) |
+   | `SQL_USER` | same name and value |
+   | `SQL_PASSWORD` | same name and value |
+   | `SQL_HOST` | same name and value |
+   | `SQL_PORT` | same name and value |
+   | `SECRET_KEY` | same name and value; now mandatory, an empty value stops the start |
+   | `DJANGO_ALLOWED_HOSTS` | same name and value; spaces or commas as separators; default `localhost` (not `*`) |
+   | `DEBUG` | same name; off unless `true`, `1` or `yes` |
+
+   Remove the 1.14 settings module name: the v2 images already default to
+   `projectsettings.settings.production_docker_postgres_settings`; do not set `DJANGO_SETTINGS_MODULE` to the
+   1.14 module `settings.production_docker_postgres_settings`.
+3. Add the gate variable ([above](#the-gate-variable)).
+4. Add the variables of the new services ([table above](#environment-variables-of-the-django-image)).
+5. Provide the services v2 needs in addition to Django and PostgreSQL:
+   - the Celery worker image (`koalixcrm_celery`),
+   - a message queue: SQS, or ElasticMQ for development and test,
+   - S3-compatible object storage,
+   - the PDF service (Java; `koalixcrm-fop-service`),
+   - an OIDC provider (workspaces and the REST API authenticate through it).
+6. Swap the images and orchestrate yourself. v2.0.0 ships **no** Compose or Terraform files for production.
+7. Migrate your XSL-FO templates ([XSLT template migration](#xslt-template-migration)) before users create PDFs.
+
+## pip installations
+
+`pip install koalix-crm` (Python 3.11 or newer; 1.14.x ran on 3.10) installs the application but **not** the
+project package `projectsettings`: settings, URL configuration and `manage.py` stay yours. Update your settings
+module to v2 first; the reference files are `projectsettings/settings/base_settings.py`,
+`projectsettings/settings/v2_service_settings.py`, `projectsettings/settings/production_docker_postgres_settings.py`
+and `projectsettings/urls.py` in the v2.0.0 source of this repository.
+
+| Setting | v2.0.0 requires |
+| --- | --- |
+| `INSTALLED_APPS` | the `koalixcrm.*` apps listed in the [release notes](release-notes-v2.0.0.md#installed_apps-for-pip-installations), plus `grappelli.dashboard`, `grappelli`, `filebrowser`, `rest_framework`, `django_filters`, `drf_spectacular`, `storages`. Remove `koalixcrm.crm`. |
+| `MIDDLEWARE` | `koalixcrm.core.middleware.workspace_context.WorkspaceContextMiddleware` and `koalixcrm.core.middleware.timezoneMiddleware.TimezoneMiddleware` (the time zone middleware moved from `koalixcrm.crm`) |
+| `TEMPLATES` | context processor `koalixcrm.core.context_processors.workspace_context` and the directory `koalixcrm/core/templates` first in `DIRS` |
+| `REST_FRAMEWORK`, `SPECTACULAR_SETTINGS`, `AUTHENTICATION_BACKENDS`, `LOGIN_URL` | as in `base_settings.py` |
+| OIDC and service settings | `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES`, `M2M_MICROSERVICE_GROUP_NAME`, and the settings of `v2_service_settings.py` (S3, admin and worker OIDC clients, `SITE_URL`) |
+| `ROOT_URLCONF` | a URL configuration like `projectsettings/urls.py`: REST routes under `/<service>/api/v1/<workspace_id>/...` plus the OIDC login views |
+
+Upgrade steps:
+
+1. Back up, test on a copy (above).
+2. Update the settings module as in the table, install v2.0.0 (`pip install koalix-crm==2.0.0`).
+3. Set the gate variable ([above](#the-gate-variable)) in the shell.
+4. Run, in this order:
+
+   ```bash
+   python manage.py sync_split_migrations
+   python manage.py migrate --noinput
+   ```
+
+   Only `sync_split_migrations` gives you the gate and the snapshot. If you run `migrate` alone you are on the
+   unguarded expert path.
+5. Provide Celery workers, queue, object storage, PDF service and OIDC provider as in the release notes.
+
+## Verify the upgrade
+
+1. The log of the last `sync_split_migrations` run states
+   `Snapshot of the 1.14 data created: <location>` and the reminder that the snapshot exists.
+2. No unapplied migrations are left (exit code 0):
+
+   ```bash
+   python manage.py migrate --check
+   ```
+
+3. The contact data is complete: the party table holds the legacy contacts plus the legacy persons, i.e. the
+   numbers you noted before the upgrade (`crm_contact` plus `crm_person`):
+
+   ```sql
+   SELECT count(*) FROM crm_party;
+   ```
+
+4. Log in to the admin, open a few customers, contracts and documents, create a PDF with a migrated template.
+5. Keep the snapshot and your backup until you are satisfied; then [delete the snapshot](#snapshot-status-and-delete).
+
+## Snapshot status and delete
+
+Show whether a snapshot exists, where it is and how large it is (read only; exit code 0):
+
+```bash
+python manage.py v1_snapshot_status
+```
+
+Output: `Snapshot file: <path> (<n> bytes)` (SQLite), `Snapshot schema: koalixcrm_v1_snapshot (<n> tables)`
+(PostgreSQL), or `No snapshot of the 1.14 data exists.`
+
+Delete the snapshot (SQLite: every file `<db>.v1.14-backup-*.sqlite3`; PostgreSQL: the schema
+`koalixcrm_v1_snapshot`; the database with the v2 data is untouched):
+
+```bash
+python manage.py v1_snapshot_delete --confirm-delete
+```
+
+Without `--confirm-delete` nothing is deleted, the command names the snapshot and exits with an error. After
+deleting, later starts no longer log the reminder. Only this command deletes a snapshot.
+
+## Restore
+
+There is no restore command and no downgrade inside the database. Every procedure below ends with the
+**1.14.x software** running on the restored data, not v2.0.0. Use the 1.14.x image or package version that ran
+before. Restoring the database does not undo anything outside the database (for example files in object
+storage). Stop all v2 services first (Django, Celery, PDF service).
+
+Check every restore with the numbers you noted before the upgrade:
+
+```sql
+SELECT count(*) FROM crm_contact;
+SELECT count(*) FROM django_migrations;
+```
+
+Both must equal the values from before the upgrade (for D you can also compare them with the same tables in the schema `koalixcrm_v1_snapshot`). Then start the 1.14.x software and open the application.
+
+### A. SQLite, from the snapshot file
+
+1. Stop all services.
+2. Keep the failed v2 database for analysis and put the snapshot in its place (the snapshot file stays):
+
+   ```bash
+   mv /path/to/db.sqlite3 /path/to/db.sqlite3.v2-failed
+   rm -f /path/to/db.sqlite3-wal /path/to/db.sqlite3-shm
+   cp /path/to/db.sqlite3.v1.14-backup-<timestamp>.sqlite3 /path/to/db.sqlite3
+   ```
+
+3. Check the counts (above), then start the 1.14.x software.
+
+### B. SQLite, from your own backup
+
+Same as A, with your backup file instead of the snapshot file:
+`cp /path/to/db.sqlite3.backup /path/to/db.sqlite3`.
+
+### C. PostgreSQL, from the `pg_dump` backup
+
+1. Stop all services.
+2. Restore into a new, empty database (keeps the failed one for analysis):
+
+   ```bash
+   createdb koalixcrm_restored
+   pg_restore --no-owner --exit-on-error --dbname=koalixcrm_restored koalixcrm-backup.dump
+   ```
+
+3. Check the counts (above) in `koalixcrm_restored`.
+4. Point `SQL_DATABASE` of the 1.14.x software at `koalixcrm_restored` and start it. (To reuse the original
+   database name instead, drop the failed database and restore into a database of that name.)
+
+### D. PostgreSQL, from the schema `koalixcrm_v1_snapshot`
+
+The snapshot holds only the data, not the 1.14 schema (no indexes, constraints, sequences). You rebuild the
+1.14 schema with the 1.14.x software and copy the data back. It works in the same database on the same server.
+The Django schema is assumed to be `public`; adapt the schema name if yours differs. Run the SQL with `psql`
+as the database owner, and add `-v ON_ERROR_STOP=1` so that `psql` stops at the first error.
+
+1. Stop all services. Take a dump of the current state for analysis (optional):
+   `pg_dump --format=custom --file=koalixcrm-v2-failed.dump <database>`.
+2. Remove the v2 tables from the Django schema (the snapshot schema stays):
+
+   ```sql
+   DO $$
+   DECLARE t text;
+   BEGIN
+     FOR t IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+       EXECUTE format('DROP TABLE IF EXISTS public.%I CASCADE', t);
+     END LOOP;
+   END $$;
+   ```
+
+3. Create the empty 1.14 schema with the 1.14.x software (its image or package, its own settings):
+
+   ```bash
+   python manage.py migrate
+   ```
+
+4. Copy the data from the snapshot into the 1.14 tables, in one transaction (all or nothing). This empties the
+   tables first, including rows the 1.14 migrations just seeded, and replaces `django_migrations` by the
+   snapshot's content:
+
+   ```sql
+   BEGIN;
+   SET CONSTRAINTS ALL DEFERRED;
+   DO $$
+   DECLARE t text; cols text;
+   BEGIN
+     EXECUTE (SELECT 'TRUNCATE ' || string_agg(format('public.%I', tablename), ', ') || ' CASCADE'
+              FROM pg_tables WHERE schemaname = 'public');
+     FOR t IN SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'koalixcrm_v1_snapshot' AND c.relkind IN ('r', 'p') ORDER BY c.relname LOOP
+       SELECT string_agg(format('%I', column_name), ', ' ORDER BY ordinal_position) INTO cols
+         FROM information_schema.columns
+        WHERE table_schema = 'koalixcrm_v1_snapshot' AND table_name = t;
+       EXECUTE format('INSERT INTO public.%1$I (%2$s) SELECT %2$s FROM koalixcrm_v1_snapshot.%1$I', t, cols);
+     END LOOP;
+   END $$;
+   COMMIT;
+   ```
+
+5. Reset the sequences with the 1.14.x software (it prints SQL; pipe it into `psql`):
+
+   ```bash
+   python manage.py sqlsequencereset crm accounting djangoUserExtension subscriptions auth contenttypes admin sessions | psql <database>
+   ```
+
+6. Check the counts (above), then start the 1.14.x software.
+7. A later second attempt at the upgrade needs the snapshot schema gone, otherwise it aborts. Drop it once you
+   no longer need it: `DROP SCHEMA koalixcrm_v1_snapshot CASCADE;`
+
+## Troubleshooting
+
+All aborts of the upgrade write the message to the error output and end the command with exit code 1; the
+container exits with that code before Gunicorn starts. For steps 1 to 4 the database is unchanged.
+
+| Message (start of the text) | Cause | What to do |
+| --- | --- | --- |
+| `KoalixCRM v2.0.0: The database is at version 1.14.x. The migration is one-way and cannot be rolled back inside the database (no in-place downgrade). Back up the database first:` | The gate variable is missing or has another value | Back up ([step 1](#1-back-up-the-database)), then set the [gate variable](#the-gate-variable) |
+| `KoalixCRM v2.0.0: The database is older than version 1.14.x. There is no migration path from this state. Upgrade to version 1.14.x first, then to v2.0.0.` | The database predates 1.14.x | Update to 1.14.x with the 1.14.x software, then upgrade |
+| `KoalixCRM v2.0.0: The state of the database cannot be determined; the migration history is not readable. Nothing was changed.` | The table `django_migrations` cannot be read (rights, connection, damaged database) | Check database connection, user rights and the database; fix and rerun |
+| `KoalixCRM v2.0.0: Unexpected error before the first schema change (<ErrorType>). Nothing was changed.` | An unexpected error in steps 1 to 4 | Read the error type, check the database connection; rerun. If it persists, report it with the error type |
+| `KoalixCRM v2.0.0: A snapshot already exists (<location>) and is not overwritten. Remove it with 'python manage.py v1_snapshot_delete --confirm-delete' or skip the snapshot with KOALIXCRM_V1_SNAPSHOT=skip. Nothing was changed.` | A snapshot from an earlier attempt exists (PostgreSQL: the schema; SQLite: a file with the same name) | If the earlier attempt is finished with, delete it ([Snapshot status and delete](#snapshot-status-and-delete)); only skip when your own backup is enough |
+| `KoalixCRM v2.0.0: The snapshot of the 1.14 data could not be created: <cause>. Fix the cause or skip the snapshot with KOALIXCRM_V1_SNAPSHOT=skip. Nothing was changed.` | The snapshot failed; the cause is in the message: disk full or no write permission in the database directory; `CREATE` or `SELECT` right missing (PostgreSQL); `the row count of table '<table>' differs from the source` (something writes to the database during the snapshot); `the database is not a file` (in-memory or URI SQLite name); `an outer transaction is open`; `no schema of the search_path exists` | Fix the cause and rerun. Make sure no other process writes to the database. Skip only if your own backup is enough |
+| `No snapshot possible for the database system '<vendor>'.` (inside the message above) | Your database is neither SQLite nor PostgreSQL | Take your own backup and set `KOALIXCRM_V1_SNAPSHOT=skip` |
+| `KOALIXCRM_V1_SNAPSHOT=skip is set: no snapshot of the 1.14 data is created. Returning to 1.14.x is only possible from the operator's own backup.` | Warning only; the run continues | Make sure your own backup is good |
+| `A snapshot of the 1.14 data exists (<location>) and takes up storage. Once you have checked v2, remove it with 'python manage.py v1_snapshot_delete --confirm-delete'.` | Reminder only; the run succeeded | Verify v2, then delete the snapshot |
+| `The snapshot of the 1.14 data could not be checked (<ErrorType>); the run continues.` | The reminder check failed; the upgrade itself is not affected | Run `python manage.py v1_snapshot_status` to see the problem |
+| `Nothing was deleted. Snapshot: <location>. To delete it, run 'python manage.py v1_snapshot_delete --confirm-delete' (flag --confirm-delete).` | `v1_snapshot_delete` without the flag | Add `--confirm-delete` |
+| `BackfillVerificationError` during `migrate` | The contact data of 1.14.x cannot be mapped completely | See [test on a copy](#2-test-the-upgrade-on-a-copy-of-the-database); restore and fix in 1.14.x |
+| Any other failure in step 5 to 7 or in `migrate` | The schema may be partly migrated and is not rolled back | Do not rerun blindly. Keep the snapshot, [restore](#restore), find the cause on a copy |
+| Container exits at once with `The environment variable SECRET_KEY is required and must not be empty.` | `SECRET_KEY` is missing or empty | Set `SECRET_KEY` |
 
 ## Where the pieces live
 
 | Concern | Path |
-|---|---|
-| New core app | `koalixcrm/core/` |
-| Core migrations | `koalixcrm/core/migrations/0001_initial.py`, `0002_transforms.py`, `0003_pdf_export_process_links.py`, `0004_pdf_export_process.py` |
-| New contacts app | `koalixcrm/contacts/` |
-| Contacts migrations | `koalixcrm/contacts/migrations/0001_initial.py`, `0002_initial.py`, `0003_add_postaladdress_subdivision_code.py` |
-| Idempotent migration ops | `koalixcrm/migration_utils.py` |
-| Reconciliation command | `koalixcrm/core/management/commands/sync_split_migrations.py` |
-| REST façade (core) | `koalixcrm/core_api_py/` |
-| REST façade (contacts) | `koalixcrm/contacts_api_py/` |
-| REST façade (trimmed) | `koalixcrm/products_api_py/` |
-| URL wiring | `projectsettings/urls.py` |
-| Entrypoint wiring | `docker/dev/entrypoint.sh`, `docker/prod/entrypoint.sh` |
-| Reference test DBs | `/app/koalixcrm_data/db/auftraegekoalixnet_20230101.sqlite3`, `/app/koalixcrm_data/db/olddb.sqlite3` |
+| --- | --- |
+| Gate, snapshot, reconcile command | `koalixcrm/core/management/commands/sync_split_migrations.py` |
+| Snapshot status and delete | `koalixcrm/core/management/commands/v1_snapshot_status.py`, `koalixcrm/core/management/commands/v1_snapshot_delete.py` |
+| Message texts, variable names and values | `koalixcrm/upgrade_safeguard/messages.py` |
+| Contact data verification | `koalixcrm/contacts/management/commands/contacts_backfill_reconcile.py` |
+| Idempotent migration operations | `koalixcrm/migration_utils.py` |
+| Production entrypoint | `docker/prod/entrypoint.sh` |
+| Built-in production settings | `projectsettings/settings/production_docker_postgres_settings.py`, `projectsettings/settings/v2_service_settings.py` |
+| XSL migration tool | `tools/migrate_xsl_v1_to_v2.py` |
 
-## XSLT template migration (v1.14 → v2.0)
+## XSLT template migration
 
-### Why every XSL breaks
+### Symptom, cause, scope
 
-Pre-v2.0.0, PDF rendering serialised the ORM via Django's
-`serializers.serialize('xml', ...)`, producing a `<django-objects>`
-root whose children looked like `<object model="crm.salesdocument"
-pk="45"><field name="description">…</field>…</object>`. Templates
-addressed data with XPaths such as
-`object[@model='crm.salesdocument']/field[@name='description']`.
+**Symptom.** PDFs are empty, or the PDF export fails with `Document is empty`.
 
-In v2.0.0 the Java PDF worker (`pdf-export-service`) constructs its
-own XML via `XmlAggregator` + the `*XmlBuilder` classes. The new root
-is `<koalixcrm-export>` and the shape is hand-rolled, domain-shaped,
-and far smaller. Every legacy XSL therefore produces empty output and
-FOP fails with `ValidationException: Document is empty`.
+**Cause.** In 1.14.x the XML for the PDF had the root `<django-objects>` and was a serialization of the database
+objects (`<object model="crm.salesdocument" pk="45"><field name="description">...`). v2.0.0 sends the PDF
+service a domain-shaped XML with the root `<koalixcrm-export>`. An XSL-FO template that starts with
+`<xsl:template match="django-objects">` matches nothing and produces no output.
 
-### Source of truth for the new XML shape
+**Affected.** Every XSL template of your 1.14.x installation, and the default templates shipped with releases
+before v2.0.0. Templates are rewritten once per file. The rules below cover templates for commercial documents
+(invoice, quotation, sales order, purchase order, despatch advice, payment reminder, credit note). Templates for
+accounting, project and work reports use other XML and need their own rewrite.
 
-Do NOT infer the shape from serializers; read the builders — they are
-what actually runs:
+### The new XML
 
-- `pdf-export-service/src/main/java/net/koalix/pdf/xml/XmlAggregator.java`
-  (root wrapper)
-- `pdf-export-service/src/main/java/net/koalix/pdf/xml/builders/CommercialDocumentXmlBuilder.java`
-- `pdf-export-service/src/main/java/net/koalix/pdf/xml/builders/PartyXmlBuilder.java`
-- `pdf-export-service/src/main/java/net/koalix/pdf/xml/builders/PositionXmlBuilder.java`
-- `pdf-export-service/src/main/java/net/koalix/pdf/xml/builders/UserExtensionXmlBuilder.java`
-
-Canonical tree (abbreviated):
+One example, shaped like the XML of an invoice (values are illustrative; elements without a value are left out
+of the XML). Save it as `koalixcrm-export-example.xml` if you want to try a template offline.
 
 ```xml
+<?xml version="1.0" encoding="UTF-8"?>
 <koalixcrm-export>
-  <commercial_document type="Invoice|Quotation|PurchaseOrder|DespatchAdvice|PaymentReminder|CreditNote" id="…">
-    <contract>…</contract>
-    <staff>…</staff>
-    <template_set>…</template_set>
-    <external_reference>…</external_reference>
-    <description>…</description>
-    <discount>…</discount>
-    <last_pricing_date>…</last_pricing_date>
-    <last_calculated_price>…</last_calculated_price>
-    <last_calculated_tax>…</last_calculated_tax>
-    <date_of_creation>…</date_of_creation>
-    <last_modification>…</last_modification>
-    <custom_date_field>…</custom_date_field>
-    <!-- Invoice/PaymentReminder only: -->
-    <payable_until>…</payable_until>
-    <payment_bank_reference>…</payment_bank_reference>
-    <!-- Quotation only: --> <valid_until>…</valid_until>
-    <!-- CreditNote only: --> <corrects_invoice>…</corrects_invoice><issue_date>…</issue_date><reason>…</reason>
-    <status>…</status>
-
-    <currency id="…">
-      <short_name>CHF</short_name>
-      <description>…</description>
-    </currency>
-
-    <party id="…" type="organization|contact">
-      <display_name>…</display_name>
-      <!-- when type='organization': -->
+  <commercial_document type="Invoice" id="17">
+    <contract>12</contract>
+    <staff>5</staff>
+    <template_set>3</template_set>
+    <external_reference>EXT-1</external_reference>
+    <description>Integration test invoice</description>
+    <discount>0</discount>
+    <last_calculated_price>1200.00</last_calculated_price>
+    <last_calculated_tax>97.20</last_calculated_tax>
+    <date_of_creation>2025-01-31T10:15:00Z</date_of_creation>
+    <currency id="1"><short_name>CHF</short_name><description>Swiss Franc</description></currency>
+    <party id="42" type="organization">
+      <display_name>ACME SA</display_name>
       <organization>
-        <legal_name>…</legal_name>
-        <legal_form>…</legal_form>
-        <registration_number>…</registration_number>
-        <legal_seat_country>…</legal_seat_country>
+        <legal_name>ACME SA</legal_name>
+        <legal_form>ag</legal_form>
+        <legal_seat_country>CH</legal_seat_country>
       </organization>
-      <!-- when type='contact': -->
-      <contact>
-        <prefix>…</prefix>
-        <given_name>…</given_name>
-        <family_name>…</family_name>
-      </contact>
-      <postal_address purpose="billing|shipping|legal|…" is_primary="true|false">
-        <address_line_1>…</address_line_1>…<address_line_4>…</address_line_4>
-        <zip_code>…</zip_code><town>…</town><state>…</state>
-        <country>…</country><subdivision_code>…</subdivision_code>
-      </postal_address>  <!-- repeats -->
-      <phone_number purpose="…" is_primary="…">+41…</phone_number>  <!-- repeats -->
-      <email_address purpose="…" is_primary="…">…</email_address>   <!-- repeats -->
+      <postal_address purpose="billing" is_primary="true">
+        <address_line_1>Bahnhofstrasse 1</address_line_1>
+        <zip_code>8001</zip_code>
+        <town>Zurich</town>
+        <country>CH</country>
+      </postal_address>
+      <phone_number purpose="primary" is_primary="true">+41441234567</phone_number>
+      <email_address purpose="billing" is_primary="true">billing@acme.example</email_address>
     </party>
-
     <items>
-      <position id="…">
-        <position_number>1</position_number>
-        <description>…</description>
-        <quantity>…</quantity>
-        <discount>…</discount>
-        <position_price_per_unit>…</position_price_per_unit>
-        <last_calculated_price>…</last_calculated_price>
-        <last_calculated_tax>…</last_calculated_tax>
-        <unit id="…"><description>…</description><short_name>…</short_name></unit>
-        <product_type id="…">
-          <title>…</title>
-          <product_type_identifier>…</product_type_identifier>
-          <description>…</description>
-          <tax_rate>…</tax_rate>
+      <position id="201">
+        <position_number>10</position_number>
+        <description>Consulting hour</description>
+        <quantity>10.00</quantity>
+        <discount>0</discount>
+        <position_price_per_unit>120.00</position_price_per_unit>
+        <last_calculated_price>1200.00</last_calculated_price>
+        <last_calculated_tax>97.20</last_calculated_tax>
+        <product_type id="301">
+          <title>Consulting hour</title>
+          <product_type_identifier>CONS-H</product_type_identifier>
+          <tax_rate>8.1</tax_rate>
         </product_type>
       </position>
     </items>
-
     <tax_summary>
-      <tax_bucket rate="8.1">
-        <taxable_amount>…</taxable_amount>
-        <tax_amount>…</tax_amount>
-      </tax_bucket>
+      <tax_bucket rate="8.1"><taxable_amount>1200.00</taxable_amount><tax_amount>97.20</tax_amount></tax_bucket>
     </tax_summary>
+    <text_paragraphs>
+      <text_paragraph purpose="BS">Dear Sir or Madam</text_paragraph>
+      <text_paragraph purpose="AT">Thank you for your order.</text_paragraph>
+    </text_paragraphs>
+    <extra>
+      <payable_until>2025-02-15</payable_until>
+    </extra>
   </commercial_document>
-
-  <user_extension id="…">
-    <user id="…"><username>…</username><first_name>…</first_name><last_name>…</last_name><email>…</email></user>
-    <default_template_set>…</default_template_set>
-    <default_currency id="…"><short_name>…</short_name></default_currency>
-    <postal_address purpose="…" is_primary="…">…</postal_address>
-    <phone_address purpose="…" is_primary="…">+41…</phone_address>
-    <email_address purpose="…" is_primary="…">…</email_address>
+  <user_extension id="8">
+    <user id="6">
+      <username>b.muster</username><first_name>Beat</first_name><last_name>Muster</last_name><email>b@example.com</email>
+    </user>
+    <default_template_set>3</default_template_set>
+    <default_currency id="1"><short_name>CHF</short_name></default_currency>
+    <postal_address purpose="primary" is_primary="true">
+      <valid_from>2024-01-01</valid_from>
+      <address_line_1>c/o QuantalQ AG</address_line_1>
+      <address_line_2>Technopark</address_line_2>
+      <address_line_3>Floor 4</address_line_3>
+      <address_line_4>Room 42</address_line_4>
+      <zip_code>8005</zip_code>
+      <town>Zurich</town>
+      <state>ZH</state>
+      <country>CH</country>
+      <subdivision_code>CH-ZH</subdivision_code>
+    </postal_address>
+    <phone_address purpose="primary" is_primary="true">+41441234567</phone_address>
+    <email_address purpose="primary" is_primary="true">b@example.com</email_address>
   </user_extension>
+  <document_meta>
+    <addresser>Example AG, Example Street 12, CH-8000 Zurich</addresser>
+    <page_footer_left>Example AG</page_footer_left>
+    <page_footer_middle>www.example.org</page_footer_middle>
+    <banking_account_reference>CHF IBAN CH00 0000 0000 0000 0000 0</banking_account_reference>
+    <logo_filename>logo</logo_filename>
+  </document_meta>
 </koalixcrm-export>
 ```
 
-### Mechanical rewrite rules
+Notes on the shape:
 
-These rules are sufficient to mechanically port any of the
-`auftraegekoalixnet/media/uploads/templatefiles/*.xsl`,
-`projectsettings/static/default_templates/de/*.xsl`, `…/en/*.xsl`
-templates. Apply them top-to-bottom.
+- `commercial_document/@type` is `Invoice`, `Quotation`, `PurchaseOrder`, `DespatchAdvice`, `PaymentReminder` or
+  `CreditNote`.
+- `purpose` and `is_primary` are **attributes** (`is_primary` is the text `true` or `false`). `purpose` is one
+  of `primary`, `billing`, `shipping`, `legal`, `visit`, `other`.
+- `<document_meta>` appears when the document has a template; `<logo_filename>` only when the template has a
+  logo. `<user_extension>` appears when the issuing user has a user extension.
+- The XML carries only what the example shows. Contract fields other than the primary key
+  (`commercial_document/contract`) are not included, and neither are per-position fields such as
+  `last_pricing_date` (the tax rate is `product_type/tax_rate`). A template that needs other texts keeps them
+  fixed in the XSL.
 
-1. **Root template match**
-   - `<xsl:template match="django-objects">` → `<xsl:template match="koalixcrm-export">`
+### Rewrite rules
 
-2. **Sales / commercial document**
-   - `object[@model='crm.salesdocument']` → `commercial_document`
-   - `object[@model='crm.salesdocument']/@pk` → `commercial_document/@id`
-   - `object[@model='crm.salesdocument']/field[@name='FIELD']` → `commercial_document/FIELD` for any of:
-     `contract`, `staff`, `external_reference`, `description`, `discount`,
-     `last_pricing_date`, `last_calculated_price`, `last_calculated_tax`,
-     `date_of_creation`, `last_modification`, `custom_date_field`,
-     `template_set`.
+Apply the rules to every XSL file. Each shows the expression before (1.14.x) and after (v2.0.0). The
+[tool](#the-tool) does the mechanical ones; the others stay manual work at the marked places.
 
-3. **Subtype-specific documents (flattened onto `commercial_document`)**
-   - `object[@model='crm.invoice']/field[@name='payable_until']` → `commercial_document/payable_until`
-   - `object[@model='crm.invoice']/field[@name='payment_bank_reference']` → `commercial_document/payment_bank_reference`
-   - `object[@model='crm.quote' or 'crm.quotation']/field[@name='valid_until']` → `commercial_document/valid_until`
-   - `object[@model='crm.creditnote']/field[@name='{corrects_invoice|issue_date|reason}']` → `commercial_document/{…}`
-   - `status` lives on `commercial_document/status`.
+1. **Root.** `<xsl:template match="django-objects">` becomes `<xsl:template match="koalixcrm-export">`.
+2. **Document fields.**
+   - `object[@model='crm.salesdocument']/field[@name='description']` becomes `commercial_document/description`.
+     The same for `contract`, `staff`, `template_set`, `discount`, `last_pricing_date`,
+     `last_calculated_price`, `last_calculated_tax`, `date_of_creation`, `last_modification`, `custom_date_field`.
+   - `object[@model='crm.salesdocument']/@pk` becomes `commercial_document/@id`.
+   - `object[@model='crm.salesdocument']/field[@name='external_reference']` becomes
+     `commercial_document/external_reference` (the element keeps its name; it carries the document's party
+     reference).
+3. **Fields of one document kind** are in `extra`:
+   - `object[@model='crm.invoice']/field[@name='payable_until']` becomes `commercial_document/extra/payable_until`.
+   - The same for `payment_bank_reference` and `status` (invoice), `iteration_number` (payment reminder),
+     `valid_until` (quotation), `corrects_invoice`, `issue_date`, `reason` (credit note),
+     `tracking_reference` (despatch advice), and `status` of every kind.
+4. **Currency.**
+   - `object[@model='crm.currency']/field[@name='short_name']` becomes `commercial_document/currency/short_name`.
+   - `object[@model='crm.currency']/field[@name='description']` becomes `commercial_document/currency/description`.
+   - `object[@model='crm.currency']/@pk` becomes `commercial_document/currency/@id`.
+5. **Party** (was contact): see [the table](#party-contact-becomes-party) below.
+6. **Addresses, phones, emails of the party.**
+   - `object[@model='crm.postaladdress']/field[@name='town']` becomes
+     `commercial_document/party/postal_address[@purpose='billing'][1]/town`. The same for `address_line_1` to
+     `address_line_4`, `zip_code`, `state`, `country`; new is `subdivision_code`.
+   - `object[@model='crm.postaladdressforcontact']/field[@name='purpose']` becomes
+     `commercial_document/party/postal_address/@purpose`.
+   - `object[@model='crm.phoneaddress']/field[@name='phone']` becomes `commercial_document/party/phone_number[1]`.
+   - The e-mail address of the party is `commercial_document/party/email_address[1]`.
+   - `pre_name`, `name` and `prefix` of the address are gone: take the name from the party (rule 5).
+   - To choose the address, see the filter in [Choosing addresses](#choosing-addresses-and-validity).
+7. **Issuing user.**
+   - `object[@model='auth.user']/field[@name='first_name']` becomes `user_extension/user/first_name`; the same
+     for `last_name` and `email`.
+   - `object[@model='crm.phoneaddress']/field[@name='phone']` of the issuing user becomes
+     `user_extension/phone_address[1]`.
+   - The address of the issuer is `user_extension/postal_address[...]/FIELD` (see
+     [Issuing user's address](#issuing-users-address-user_extensionpostal_address)).
+8. **Template header, footer and logo.**
+   - `object[@model='djangoUserExtension.templateset']/field[@name='addresser']` becomes `document_meta/addresser`.
+   - `object[@model='djangoUserExtension.documenttemplate']/field[@name='pagefooterleft']` becomes
+     `document_meta/page_footer_left`; `pagefootermiddle` becomes `document_meta/page_footer_middle`;
+     `bankingaccountref` becomes `document_meta/banking_account_reference`.
+   - The logo: `object[@model='djangoUserExtension.documenttemplate']/field[@name='logo']` plus the
+     `filebrowser_directory` prefix becomes the file name in `document_meta/logo_filename`. The PDF service places
+     the logo file next to the XSL:
 
-4. **Currency**
-   - `object[@model='crm.currency']` → `commercial_document/currency`
-   - `object[@model='crm.currency']/field[@name='short_name']` → `commercial_document/currency/short_name`
-   - `object[@model='crm.currency']/field[@name='description']` → `commercial_document/currency/description`
-   - `object[@model='crm.currency']/@pk` → `commercial_document/currency/@id`
-
-5. **Counterparty (was Contact, now Party)**
-   - `object[@model='crm.contact']` → `commercial_document/party`
-   - `object[@model='crm.contact']/@pk` → `commercial_document/party/@id`
-   - `object[@model='crm.contact']/field[@name='name']` → `commercial_document/party/display_name`
-   - Organisations (`party[@type='organization']`):
-     - legal name: `party/organization/legal_name`
-     - legal form: `party/organization/legal_form`
-   - Natural-person parties (`party[@type='contact']`):
-     - recipient name: concatenate `party/contact/prefix`, `given_name`, `family_name`
-   - If the template used `postaladdressforcontact`/`postaladdress` `pre_name` + `name` to render the addressee line, switch the `xsl:choose` to branch on `party/@type`:
      ```xml
-     <xsl:choose>
-       <xsl:when test="commercial_document/party/@type='organization'">
-         <xsl:value-of select="commercial_document/party/organization/legal_name"/>
-       </xsl:when>
-       <xsl:otherwise>
-         <xsl:value-of select="commercial_document/party/contact/prefix"/><xsl:text> </xsl:text>
-         <xsl:value-of select="commercial_document/party/contact/given_name"/><xsl:text> </xsl:text>
-         <xsl:value-of select="commercial_document/party/contact/family_name"/>
-       </xsl:otherwise>
-     </xsl:choose>
+     <xsl:if test="document_meta/logo_filename">
+       <fo:external-graphic>
+         <xsl:attribute name="src"><xsl:value-of select="document_meta/logo_filename"/></xsl:attribute>
+       </fo:external-graphic>
+     </xsl:if>
      ```
+9. **Text paragraphs.**
+   - `object[@model='crm.textparagraphinsalesdocument']` becomes `commercial_document/text_paragraphs/text_paragraph`.
+   - `field[@name='purpose']='BS'` becomes `@purpose='BS'`; `field[@name='text_paragraph']` becomes `.`:
 
-6. **Postal / phone / email**
-   - `object[@model='crm.postaladdress']/field[@name='FIELD']` → `commercial_document/party/postal_address[@purpose='billing' or @is_primary='true'][1]/FIELD`
-     - Recommended default filter: pick the first `postal_address` whose `@purpose='billing'`, falling back to `@is_primary='true'`, falling back to `postal_address[1]`.
-     - FIELD stays identical: `address_line_1..4`, `zip_code`, `town`, `state`, `country`, `subdivision_code`.
-   - `object[@model='crm.postaladdress']/field[@name='pre_name']` / `name` → drop; take the name from `party/contact` or `party/organization` (rule 5).
-   - `object[@model='crm.phoneaddress']/field[@name='phone']` → `commercial_document/party/phone_number[1]` (text content). Filter by `@purpose` when relevant.
-   - Email on a party: `commercial_document/party/email_address[1]` (text content).
+     ```xml
+     <xsl:for-each select="commercial_document/text_paragraphs/text_paragraph[@purpose='BS']">
+       <fo:block><xsl:value-of select="."/></fo:block>
+     </xsl:for-each>
+     ```
+10. **Positions** (the wrapper `items` is new).
+    - `<xsl:for-each select="object[@model='crm.position']">` becomes
+      `<xsl:for-each select="commercial_document/items/position">`.
+    - Inside: `field[@name='quantity']` becomes `quantity`; the same for `position_number`, `description`,
+      `discount`, `position_price_per_unit`, `last_calculated_price`, `last_calculated_tax`.
+    - The sort `<xsl:sort select="field[@name=position_number]"/>` (the quotes are missing in 1.14.x) becomes
+      `<xsl:sort select="position_number" data-type="number"/>`.
+11. **Product and unit lookups are gone.**
+    - `../object[@model='crm.product' and @pk=$p]/field[@name='title']` becomes `product_type/title`; the same
+      for `description` and `product_type_identifier`; the tax rate is `product_type/tax_rate`.
+    - `../object[@model='crm.unit' and @pk=$u]/field[@name='short_name']` becomes `unit/short_name`
+      (`unit/description` likewise).
+12. **Currency inside the position loop.** `../object[@model='crm.currency']/field[@name='short_name']` becomes
+    `../../currency/short_name` (or the absolute `/koalixcrm-export/commercial_document/currency/short_name`).
+13. **Tests for empty values.** `field[@name='X']/None` becomes `not(X) or string(X)=''`. Empty values are left
+    out of the XML, so test for the element's absence.
+14. **Totals per tax rate.** For a row "tax at 8.1 %" use
+    `commercial_document/tax_summary/tax_bucket[@rate='8.1']/taxable_amount` and `.../tax_amount`; the
+    document totals are `commercial_document/last_calculated_price` and `commercial_document/last_calculated_tax`.
+15. **Dates.** `substring(date, 9, 2)` and similar keep working: dates are ISO text (`YYYY-MM-DD...`).
 
-7. **Issuing user / company (was djangoUserExtension.*, crm.phoneaddress, auth.user)**
-   - `object[@model='auth.user']/field[@name='first_name']` → `user_extension/user/first_name`
-   - `…/@name='last_name'` → `user_extension/user/last_name`
-   - `…/@name='email']` → `user_extension/user/email`
-   - `object[@model='crm.phoneaddress']/field[@name='phone']` that referenced the issuing user (sibling of `auth.user`) → `user_extension/phone_address[1]`
-   - Company postal (issuing org): `user_extension/postal_address[@purpose='billing'][1]/…`
-   - `object[@model='djangoUserExtension.templateset']/field[@name='addresser']` → **not in the new XML.** Options:
-     - Hard-code the addresser line in the XSL, OR
-     - (future) extend `UserExtensionXmlBuilder` to emit the addresser — out of scope for this migration; prefer hard-coding per template.
-   - `object[@model='djangoUserExtension.documenttemplate']/field[@name='{pagefooterleft|pagefootermiddle|bankingaccountref}']` → **not in the new XML.** Hard-code in the XSL or delete the cells.
-   - `object[@model='djangoUserExtension.documenttemplate']/field[@name='logo']` → **not in the XML**; the logo is fetched separately by the worker via its presigned URL and made available in the FOP working directory. Leave the `<fo:external-graphic>` but replace the XPath-built `src` with the literal filename of the logo file shipped with the template (see `CrmApiClient.resolvePresignedAssetUrl`).
+### Party: contact becomes party
 
-8. **Positions (`<items>` wrapper is new — important)**
-   - `<xsl:for-each select="object[@model='crm.position']">` → `<xsl:for-each select="commercial_document/items/position">`
-   - `field[@name='position_number']` → `position_number`
-   - `field[@name='description']` → `description`
-   - `field[@name='quantity']` → `quantity`
-   - `field[@name='discount']` → `discount`
-   - `field[@name='position_price_per_unit']` → `position_price_per_unit`
-   - `field[@name='last_calculated_price']` → `last_calculated_price`
-   - `field[@name='last_calculated_tax']` → `last_calculated_tax`
-   - The legacy sort key `<xsl:sort select="field[@name=position_number]"/>` had a typo (missing quotes); rewrite to `<xsl:sort select="position_number" data-type="number"/>`.
+Counterparty of the document. `<contact>` is replaced by `<party id type="organization|contact">`. For
+`type="organization"` the name block is `organization`, for `type="contact"` (a natural person) it is `contact`
+(this `contact` is a child of `party`, not the old element).
 
-9. **Product lookup (dereference by pk is gone)**
-   - Pattern `<xsl:variable name="p" select="field[@name='product']"/>` followed by `../object[@model='crm.product' and @pk=$p]/field[@name='title']` → directly `product_type/title`.
-   - `.../field[@name='description']` → `product_type/description`.
-   - `.../field[@name='product_type_identifier']` → `product_type/product_type_identifier`.
-   - product-type tax rate: `product_type/tax_rate`.
+| 1.14.x XPath | v2.0.0 XPath |
+| --- | --- |
+| `object[@model='crm.contact']` | `commercial_document/party` |
+| `object[@model='crm.contact']/@pk` | `commercial_document/party/@id` |
+| `object[@model='crm.contact']/field[@name='name']` | `commercial_document/party/display_name` |
+| name of a company (the `name` of the contact) | `commercial_document/party/organization/legal_name` |
+| legal form | `commercial_document/party/organization/legal_form` (the stored key, for example `ag`) |
+| registration number | `commercial_document/party/organization/registration_number` |
+| country of the legal seat | `commercial_document/party/organization/legal_seat_country` |
+| person: `object[@model='crm.postaladdress']/field[@name='prefix']` | `commercial_document/party/contact/prefix` |
+| person: `field[@name='pre_name']` of the address | `commercial_document/party/contact/given_name` |
+| person: `field[@name='name']` of the address | `commercial_document/party/contact/family_name` |
+| `object[@model='crm.postaladdress']/field[@name='X']` | `commercial_document/party/postal_address[@purpose='billing'][1]/X` |
+| `object[@model='crm.phoneaddress']/field[@name='phone']` | `commercial_document/party/phone_number[1]` |
+| e-mail address | `commercial_document/party/email_address[1]` |
 
-10. **Unit lookup (same pattern)**
-    - `<xsl:variable name="u" select="field[@name='unit']"/>` + `../object[@model='crm.unit' and @pk=$u]/field[@name='short_name']` → `unit/short_name`.
-    - `unit/description`, `unit/@id` analogously.
+Addressee line for both kinds (XSLT 1.0; the last branch covers a party without a name block):
 
-11. **Currency inside the for-each over positions**
-    - `../object[@model='crm.currency']/field[@name='short_name']` → `/koalixcrm-export/commercial_document/currency/short_name` (absolute) or `../../currency/short_name` (relative from inside `items/position`).
+```xml
+<xsl:template name="party-name">
+  <xsl:param name="party"/>
+  <xsl:choose>
+    <xsl:when test="$party/@type='organization'">
+      <xsl:value-of select="$party/organization/legal_name"/>
+    </xsl:when>
+    <xsl:when test="$party/@type='contact'">
+      <xsl:value-of select="$party/contact/prefix"/><xsl:text> </xsl:text>
+      <xsl:value-of select="$party/contact/given_name"/><xsl:text> </xsl:text>
+      <xsl:value-of select="$party/contact/family_name"/>
+    </xsl:when>
+    <xsl:otherwise>
+      <xsl:value-of select="$party/display_name"/>
+    </xsl:otherwise>
+  </xsl:choose>
+</xsl:template>
+```
 
-12. **None tests**
-    - `field[@name='X']/None` → `not(X) or string(X)=''`. Replace in every `<xsl:when>` / `<xsl:choose>`.
+Call it with `<xsl:call-template name="party-name"><xsl:with-param name="party" select="commercial_document/party"/></xsl:call-template>`.
 
-13. **Text paragraphs**
-    - `object[@model='crm.textparagraphinsalesdocument']` is no longer emitted. Either delete the block or replace with a hard-coded string in the XSL. (If the template must render boilerplate paragraphs, embed them in the XSL itself — that is the v2 model.)
+### Issuing user's address (`user_extension/postal_address`)
 
-14. **Tax summary / tax rows (new)**
-    - Legacy templates computed totals by iterating positions and summing. Prefer the pre-aggregated
-      `commercial_document/tax_summary/tax_bucket[@rate]/taxable_amount` + `/tax_amount` whenever the
-      original template showed a "Total tax at X%" row. The `@rate` attribute is the decimal string
-      ("8.1", "7.7", etc.).
+The block describes the company of the issuing user. Its person-name child elements `prefix`, `pre_name` and
+`name` do not exist; read the name of the issuing user from `user_extension/user/first_name` and
+`user_extension/user/last_name`.
 
-15. **Document totals**
-    - Grand total (net): `commercial_document/last_calculated_price`
-    - Grand total (tax): `commercial_document/last_calculated_tax`
-    - Currency short name to display next to the number: `commercial_document/currency/short_name`.
+1.14.x had no `user_extension` element (its templates read `auth.user`, rule 7). The table is for templates
+written against pre-release v2 builds:
 
-16. **Date formatting** — the legacy `substring(...,9,2)` etc. trick still works because the new
-    builders emit ISO-8601 strings (`YYYY-MM-DD`). Leave these `substring` calls alone.
+| Before | v2.0.0 |
+| --- | --- |
+| `user_extension/postal_address/prefix`, `pre_name`, `name` | `user_extension/user/first_name`, `user_extension/user/last_name` |
+| (not present) | `@is_primary` (attribute), `state`, `subdivision_code`, `address_line_3`, `address_line_4`, `valid_from`, `valid_to` |
+| `zip_code` as a number (1.14.x: integer) | `zip_code` as text, leading zeros kept |
 
-### Caveats / out of scope
+`zip_code` is text. Print it with `<xsl:value-of select="zip_code"/>` and do no arithmetic on it (no
+`number()`, no `format-number`), or leading zeros disappear.
 
-- **Filebrowser-driven assets (`filebrowser_directory`, `logo`, fop
-  config).** The Java worker fetches these via the API
-  (`/document_templates/{id}/{xsl|fop-config|logo}/`) and materialises
-  them on local disk before invoking FOP. XSLs should reference logos
-  by bare filename, not via XPath into the XML.
-- **Texts that used to live in `TextParagraphInSalesDocument` /
-  `TemplateSet.addresser` / `DocumentTemplate.pagefooter*` /
-  `bankingaccountref`.** These fields are not in the new XML. Hard-code
-  them in the XSL for now; re-emitting them from the worker can be a
-  follow-up on `UserExtensionXmlBuilder` / a new
-  `DocumentTemplateXmlBuilder`.
-- **`crm.contract`.** Only the contract's PK is currently emitted
-  (`commercial_document/contract`). Any XSL that cross-referenced
-  contract fields must either fetch them via a new worker-side
-  extension or drop those lines.
+### Phone and e-mail
 
-### How to run the migration (per-file)
+`<phone_address>` and `<email_address>` of `user_extension`, and `<phone_number>` and `<email_address>` of the
+party, carry `purpose` and `is_primary` as attributes. The phone number is the E.164 text (for example
+`+41441234567`). Pick one by attribute:
 
-For each XSL under
+```xml
+<xsl:value-of select="user_extension/phone_address[@is_primary='true'][1]"/>
+<xsl:value-of select="commercial_document/party/email_address[@purpose='billing'][1]"/>
+```
 
-- `/app/koalixcrm/auftraegekoalixnet/media/uploads/templatefiles/*.xsl`
-- `/app/koalixcrm/projectsettings/static/default_templates/de/*.xsl`
-- `/app/koalixcrm/projectsettings/static/default_templates/en/*.xsl`
+### Choosing addresses and validity
 
-apply rules 1–16 mechanically. Validate each ported file by:
+Billing address first, then the primary one, then any (XPath 1.0 returns union members in document order, so
+the priority is spelled out):
 
-1. Pulling the live XML the worker sent to FOP for a failing process
-   (add a `Files.write(tmp, xml)` debug hook in
-   `XsltFopRenderer.render()` or tee from
-   `XmlAggregator.build`).
-2. `xsltproc ported.xsl live.xml | fop -xml - -xsl - -pdf out.pdf`
-   locally — it must produce a non-empty FO tree and a PDF.
+```xml
+<xsl:variable name="party" select="commercial_document/party"/>
+<xsl:variable name="billing" select="$party/postal_address[@purpose='billing']"/>
+<xsl:variable name="primary" select="$party/postal_address[@is_primary='true']"/>
+<xsl:variable name="addr"
+              select="$billing[1] | $primary[not($billing)][1]
+                      | $party/postal_address[not($billing) and not($primary)][1]"/>
+<xsl:value-of select="$addr/zip_code"/><xsl:text> </xsl:text><xsl:value-of select="$addr/town"/>
+```
 
-The same-named file under `auftraegekoalixnet/...` and
-`default_templates/{de,en}/...` is often structurally identical — do
-one language first, then diff-transplant the other.
+Optional filter on the validity period of the issuer's address: print only an address that is valid on the
+date of the document. `valid_from` and `valid_to` are ISO dates (`YYYY-MM-DD`) and may be missing; with the
+dashes removed they compare as numbers. Put this inside `<xsl:template match="koalixcrm-export">`:
 
+```xml
+<xsl:variable name="docdate"
+              select="translate(substring(commercial_document/date_of_creation, 1, 10), '-', '')"/>
+<xsl:for-each select="user_extension/postal_address[
+    $docdate = '' or
+    ((not(valid_from) or translate(valid_from, '-', '') &lt;= $docdate) and
+     (not(valid_to)   or translate(valid_to,   '-', '') &gt;= $docdate))][1]">
+  <xsl:value-of select="address_line_1"/>
+</xsl:for-each>
+```
+
+### The tool
+
+`tools/migrate_xsl_v1_to_v2.py` rewrites the mechanical rules in place: rules 1, 2, 4, 6, 10, 11, 12 and 13, the
+user fields of rule 7, and the paths of rule 5 (the addressee names stay manual). It needs only Python 3 and runs from a checkout of this repository at
+the v2.0.0 tag; it is not part of the Docker images or the wheel. **It overwrites the files**: work on copies
+or look at the diff first with `--dry-run`.
+
+```bash
+python tools/migrate_xsl_v1_to_v2.py --dry-run templates/invoice.xsl
+python tools/migrate_xsl_v1_to_v2.py templates/invoice.xsl templates/quote.xsl
+```
+
+For your own templates outside the repository pass the files as arguments (`FILE...`), or point
+`KOALIXCRM_LEGACY_TEMPLATE_DIR` at the directory that holds them:
+
+```bash
+export KOALIXCRM_LEGACY_TEMPLATE_DIR=/path/to/your/templatefiles
+python tools/migrate_xsl_v1_to_v2.py --all
+```
+
+`--all` processes every `*.xsl` in that directory and in the two default-template directories of the
+repository (`projectsettings/static/default_templates/de` and `.../en`); the repository directories are looked up
+at the fixed location `/app/koalixcrm`, so on any other location only your directory is processed and you
+list the default templates as files. The tool prints per file which rules it applied.
+
+**After the tool, finish by hand.** The tool marks places that need a decision with `MIGRATION_TODO`; find them
+with:
+
+```bash
+grep -n MIGRATION_TODO templates/*.xsl
+```
+
+| Marker in the XPath | Replace by |
+| --- | --- |
+| `_MIGRATION_TODO_addressee_pre_name`, `_MIGRATION_TODO_addressee_name` | the addressee [snippet](#party-contact-becomes-party) (rule 5) |
+| `_MIGRATION_TODO_templateset_addresser` | `document_meta/addresser` (rule 8) |
+| `_MIGRATION_TODO_documenttemplate_pagefooterleft`, `..._pagefootermiddle`, `..._bankingaccountref`, `..._logo`, `_MIGRATION_TODO_filebrowser_directory` | the `document_meta` elements of rule 8 |
+| `_MIGRATION_TODO_textparagraph` | `commercial_document/text_paragraphs/text_paragraph` (rule 9) |
+
+A marker is an element name that selects nothing, so an unfinished template renders without error but leaves
+the text out. Also search for the fields of rule 3 that the tool leaves directly below the document, and move
+them into `extra`:
+
+```bash
+grep -nE "commercial_document/(payable_until|payment_bank_reference|valid_until|status|iteration_number|corrects_invoice|issue_date|reason|tracking_reference)" templates/*.xsl
+```
+
+### Check a migrated template
+
+Before you install it:
+
+1. Optional offline check against the example XML above (`xsltproc` is XSLT 1.0, like the PDF service); the
+   result must be a non-empty XSL-FO tree:
+
+   ```bash
+   xsltproc invoice.xsl koalixcrm-export-example.xml > invoice.fo
+   ```
+
+2. Install the template (next section) on a test template set, open an invoice that uses it and run the action
+   **Create PDF** (document list in the Django admin). Open the PDF.
+
+The template passes when the PDF is not empty, shows the addressee (name and address), the positions with
+quantities and prices, and the totals and tax.
+
+### Install a migrated template
+
+In the Django admin open the document template (for example **Invoice templates**) and replace the **XSL
+File** with the migrated file; the same place holds the **FOP Configuration File** and the **Logo**. The files are
+stored in the object storage (`templates/`). The PDF service fetches the template through the REST interface of
+the document templates: `GET /koalixcrm_core/api/v1/<workspace_id>/document-templates/<id>/xsl/` answers with a
+short-lived redirect to the file (`.../fop-config/` and `.../logo/` likewise). Nothing else needs a restart.
+
+The FOP configuration and logo files of templates carried over from 1.14.x are not in the object storage yet.
+Upload them in the admin, or put the old template files in a directory, set `KOALIXCRM_LEGACY_TEMPLATE_DIR` to
+it and run `python manage.py seed_document_template_files`, which uploads the files the template rows point to
+when the storage lacks them.

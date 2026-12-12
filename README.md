@@ -162,7 +162,7 @@ Enable both merge styles and use them by convention:
 ### Django migrations
 - Parallel features that each add a migration off the same parent collide. Resolve on `develop` with `python manage.py makemigrations --merge`, or rebase the feature branch so it renumbers.
 - Run `python manage.py makemigrations --check --dry-run` before merging to catch unmerged or missing migrations.
-- `squashmigrations` (and full migration resets) are RARE, DELIBERATE maintenance — not a per-release step. Only when migration count hurts test/setup time, and only when all environments are caught up. Keep originals until every environment is past them, and reconcile existing databases with `migrate --fake-initial`. For this fork's upgrade/data-migration specifics, see [Upgrade from 1.14.0 to v2.0.0](#upgrade-from-1140-to-v200) and [Migration utilities reference](#migration-utilities-reference) below.
+- `squashmigrations` (and full migration resets) are RARE, DELIBERATE maintenance — not a per-release step. Only when migration count hurts test/setup time, and only when all environments are caught up. Keep originals until every environment is past them, and reconcile existing databases with `migrate --fake-initial`. For this fork's upgrade specifics, see [Upgrade from 1.14.x to v2.0.0](#upgrade-from-114x-to-v200) below. `koalixcrm/migration_utils.py` provides `CreateModelIfNotExists` and `AddFieldIfNotExists`, migration operations that skip table or column creation when they already exist, so the same migrations work for fresh installs and upgrades.
 
 ### FAQ
 
@@ -190,80 +190,17 @@ git tag -a v2.10.0 -m "Release 2.10.0"   # tags the merge commit on main
 git push origin v2.10.0
 ```
 
-## Upgrade from 1.14.0 to v2.0.0
+## Upgrade from 1.14.x to v2.0.0
 
-v2.0.0 is a major release that restructures the monolithic `crm` app into independent Django apps:
+v2.0.0 can be installed fresh, or an existing **1.14.x** installation can be upgraded. There is exactly one
+upgrade path: in place, with `python manage.py sync_split_migrations` followed by `python manage.py migrate`.
+The upgrade is one-way, it requires a backup that you confirm with an environment variable, and it takes an
+automatic snapshot of the 1.14 data before the first schema change.
 
-| New app | Moved from | Contains |
-| --- | --- | --- |
-| `accounting` | `accounting` (unchanged) | Account, AccountingPeriod, Booking, ProductCategory |
-| `contract_object_management` | `crm` | Contract, SalesDocument, Invoice, Quote, DeliveryNote, Position, ... |
-| `products` | `crm` | Currency, ProductType, Product, Tax, Unit, Price, ... |
-| `reporting` | `crm` | Project, Task, Work, ReportingPeriod, Agreement, Estimation, Resource, ... |
-| `crm` | `crm` (reduced) | Contact, Customer, Supplier, Person, Call, EmailAddress, PhoneAddress, PostalAddress, ... |
-| `djangoUserExtension` | `djangoUserExtension` (unchanged) | DocumentTemplate, TemplateSet, UserExtension, ... |
-| `subscriptions` | `subscriptions` (unchanged) | Subscription, SubscriptionEvent, SubscriptionType |
+- Upgrade guide (backup, gate, snapshot, restore, XSL template migration): [docs/migration-v1.14.0-to-v2.0.0.md](docs/migration-v1.14.0-to-v2.0.0.md)
+- Release notes with the breaking changes for operators: [docs/release-notes-v2.0.0.md](docs/release-notes-v2.0.0.md)
 
-All database table names remain unchanged (`crm_*` prefix) to preserve data compatibility.
-
-### Migration steps (PostgreSQL dump to v2.0.0)
-
-The upgrade requires three steps. Make sure you have a backup of your database before starting.
-
-**Prerequisites:**
-- A PostgreSQL dump from 1.14.0 (e.g. `auftraegekoalixnet_20230101.sql`)
-- The v2.0.0 codebase checked out
-- Python virtualenv activated
-
-> **Legacy assets are not stored in this repository.**
-> The v1 dump and the v1 `media/uploads/templatefiles` tree contain real
-> customer data — contacts, invoices, rendered PDFs, password hashes — plus a
-> hardcoded production `SECRET_KEY` from the old deployment. They are kept
-> outside the working tree. Two environment variables point the tooling at
-> them:
->
-> | Variable | Used by | Contents |
-> |---|---|---|
-> | `KOALIXCRM_LEGACY_DUMP` | `koalixcrm_utils/pg2sqlite.py` | the v1 PostgreSQL dump |
-> | `KOALIXCRM_LEGACY_TEMPLATE_DIR` | `manage.py seed_document_template_files`, `tools/migrate_xsl_v1_to_v2.py` | the v1 XSL/FOP template files |
->
-> When running the seeder inside Docker, the directory must also be bind-mounted
-> into the container — the environment variable names a path *inside* the
-> container, not on the host.
-
-**Step 1 -- Convert PostgreSQL dump to SQLite:**
-
-```bash
-python koalixcrm_utils/pg2sqlite.py your_dump.sql projectsettings/db.sqlite3
-```
-
-**Step 2 -- Extract legacy data and prepare for migration:**
-
-```bash
-python koalixcrm_utils/pre_migrate_cleanup.py
-```
-
-This detects the legacy database, extracts all data to `projectsettings/legacy_data.json`,
-and drops all tables so Django can recreate them with proper schemas.
-
-**Step 3 -- Run Django migrations to create the new schema:**
-
-```bash
-python manage.py migrate --settings=projectsettings.settings.development_docker_sqlite_settings
-```
-
-**Step 4 -- Import legacy data into the new schema:**
-
-```bash
-python koalixcrm_utils/pre_migrate_cleanup.py projectsettings/db.sqlite3 projectsettings/legacy_data.json import
-```
-
-This imports all data back, automatically handling:
-- Columns removed in v2.0.0 (e.g. `originalAmount` in Account) are skipped
-- Tables Django manages itself (`django_migrations`, `auth_permission`, `django_content_type`) are skipped
-- Foreign key relationships are preserved (all tables keep their original `crm_*` names)
-
-### Fresh install (no existing data)
+Installations older than 1.14.x are refused; update them to 1.14.x first (see the next section).
 
 For a fresh v2.0.0 install without existing data, simply run:
 
@@ -271,14 +208,6 @@ For a fresh v2.0.0 install without existing data, simply run:
 python manage.py migrate --settings=projectsettings.settings.development_docker_sqlite_settings
 python manage.py createsuperuser --settings=projectsettings.settings.development_docker_sqlite_settings
 ```
-
-### Migration utilities reference
-
-| File | Purpose |
-| --- | --- |
-| `koalixcrm_utils/pg2sqlite.py` | Converts a PostgreSQL dump file to SQLite3 |
-| `koalixcrm_utils/pre_migrate_cleanup.py` | Handles legacy data extraction, table cleanup, and data re-import |
-| `koalixcrm/migration_utils.py` | `CreateModelIfNotExists` and `AddFieldIfNotExists` -- migration operations that skip table/column creation when they already exist, allowing the same migrations to work for both fresh installs and upgrades |
 
 ## Update from version 1.12 to 1.14
 Some information about the update procedure from Version 1.12 to Version 1.14: [update](https://github.com/scaphilo/koalixcrm/wiki/Update) 
