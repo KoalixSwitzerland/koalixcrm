@@ -133,6 +133,70 @@ def test_unexpected_exception_before_step_5_aborts_without_writing(file_database
     assert dump(file_database) == before
 
 
+@pytest.mark.parametrize("migrations", [None, [], [("auth", "0001_initial")]])
+@pytest.mark.parametrize("confirmed", [None, CONFIRMED])
+def test_missing_history_with_1_14_tables_is_refused_without_changes(file_database, monkeypatch, migrations, confirmed):
+    make_database(file_database, migrations)
+    before = dump_schema(file_database)
+    if confirmed:
+        monkeypatch.setenv("KOALIXCRM_V1_BACKUP_CONFIRMED", confirmed)
+    with pytest.raises(CommandError, match="migration history is missing") as info:
+        run()
+    assert "nothing was changed" in str(info.value)
+    assert dump_schema(file_database) == before
+    assert snapshots(file_database) == []
+
+
+def test_truly_empty_database_stays_empty_and_runs(file_database):
+    make_database(file_database, None, with_contacts=False)
+    run()
+    assert snapshots(file_database) == []
+
+
+def test_missing_history_with_1_14_tables_is_refused_on_postgresql(monkeypatch):
+    statements = []
+
+    class Introspection:
+        @staticmethod
+        def table_names():
+            return ["crm_contact", "auth_user"]
+
+    class Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def execute(self, sql, params=None):
+            statements.append(sql)
+
+    class PgConnection:
+        vendor = "postgresql"
+        introspection = Introspection()
+
+        def cursor(self):
+            return Cursor()
+
+    monkeypatch.setattr(command_module, "connection", PgConnection())
+    with pytest.raises(CommandError, match="migration history is missing"):
+        command_module.Command()._guard_upgrade()
+    assert statements == []
+
+
+def test_missing_history_without_1_14_tables_passes_on_postgresql(monkeypatch):
+    class PgConnection:
+        vendor = "postgresql"
+
+        class introspection:
+            @staticmethod
+            def table_names():
+                return ["auth_user"]
+
+    monkeypatch.setattr(command_module, "connection", PgConnection())
+    command_module.Command()._guard_upgrade()
+
+
 # --- success paths -----------------------------------------------------------------------------
 
 
@@ -188,9 +252,9 @@ def test_other_snapshot_value_acts_like_missing(file_database, monkeypatch):
     assert len(snapshots(file_database)) == 1
 
 
-@pytest.mark.parametrize("migrations", [None, V2_MIGRATIONS])
-def test_empty_and_v2_run_without_gate_snapshot_or_message(file_database, caplog, migrations):
-    make_database(file_database, migrations)
+@pytest.mark.parametrize("migrations,with_contacts", [(None, False), ([], False), (V2_MIGRATIONS, True)])
+def test_empty_and_v2_run_without_gate_snapshot_or_message(file_database, caplog, migrations, with_contacts):
+    make_database(file_database, migrations, with_contacts=with_contacts)
     with caplog.at_level(logging.WARNING, logger=LOGGER):
         run()
     assert snapshots(file_database) == []

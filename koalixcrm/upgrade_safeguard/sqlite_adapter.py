@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import os
+import secrets
 import sqlite3
 import stat
 from datetime import datetime, timezone
@@ -42,7 +43,7 @@ def database_path(connection) -> str | None:
     return os.path.abspath(name)
 
 
-def find_snapshots(connection) -> list[Snapshot]:
+def _scan(connection, suffix: str) -> list[Snapshot]:
     path = database_path(connection)
     if path is None:
         return []
@@ -56,14 +57,23 @@ def find_snapshots(connection) -> list[Snapshot]:
     for entry in sorted(entries, key=lambda e: e.name):
         if entry.name == base or entry.is_dir(follow_symlinks=False):
             continue
-        if entry.name.startswith(prefix) and entry.name.endswith(SNAPSHOT_SUFFIX):
+        if entry.name.startswith(prefix) and entry.name.endswith(suffix):
             found.append(Snapshot(location=entry.path, size_bytes=entry.stat(follow_symlinks=False).st_size))
     return found
 
 
+def find_snapshots(connection) -> list[Snapshot]:
+    return _scan(connection, SNAPSHOT_SUFFIX)
+
+
+def find_incomplete_snapshots(connection) -> list[Snapshot]:
+    """Leftover ``*.partial`` files of aborted snapshot runs."""
+    return _scan(connection, PARTIAL_SUFFIX)
+
+
 def delete_snapshots(connection) -> list[str]:
     removed = []
-    for snapshot in find_snapshots(connection):
+    for snapshot in find_snapshots(connection) + find_incomplete_snapshots(connection):
         os.remove(snapshot.location)
         removed.append(snapshot.location)
     return removed
@@ -73,20 +83,30 @@ def _utc_timestamp() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
 
+def _partial_token() -> str:
+    """Unique per call, so two starts never share a partial file."""
+    return f"{os.getpid()}-{secrets.token_hex(4)}"
+
+
 def create_snapshot(connection) -> Snapshot:
     path = database_path(connection)
     if path is None:
         raise SnapshotError(messages.snapshot_failed_message("the database is not a file"))
     final = f"{path}{SNAPSHOT_INFIX}{_utc_timestamp()}{SNAPSHOT_SUFFIX}"
-    partial = final + PARTIAL_SUFFIX
+    partial = f"{final}.{_partial_token()}{PARTIAL_SUFFIX}"
     if os.path.lexists(final):
         raise SnapshotExistsError(messages.snapshot_exists_message(final))
+    created = False
     try:
         try:
+            _create_partial_file(partial)
+            created = True
             _write_partial(connection, path, partial)
             _publish(partial, final)
         finally:
-            _remove_quietly(partial)
+            # Only a partial file this call created is removed.
+            if created:
+                _remove_quietly(partial)
     except SnapshotError:
         raise
     except (OSError, sqlite3.Error) as exc:
@@ -94,11 +114,19 @@ def create_snapshot(connection) -> Snapshot:
     return Snapshot(location=final, size_bytes=os.path.getsize(final))
 
 
-def _write_partial(connection, source_path: str, partial: str) -> None:
-    source_mode = stat.S_IMODE(os.stat(source_path).st_mode)
+def _create_partial_file(partial: str) -> None:
     # Exclusive creation with owner-only rights; the source rights are applied
     # once the content is complete.
-    os.close(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    try:
+        os.close(os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    except FileExistsError as exc:
+        raise SnapshotError(
+            messages.snapshot_failed_message(f"another snapshot run is writing '{partial}'")
+        ) from exc
+
+
+def _write_partial(connection, source_path: str, partial: str) -> None:
+    source_mode = stat.S_IMODE(os.stat(source_path).st_mode)
     connection.ensure_connection()
     source = connection.connection
     target = sqlite3.connect(partial)

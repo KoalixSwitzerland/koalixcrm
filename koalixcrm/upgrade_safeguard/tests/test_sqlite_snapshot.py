@@ -117,8 +117,9 @@ def test_find_and_delete_use_the_prefix_and_keep_the_database(populated, monkeyp
     open(base + ".v1.14-backup-3.txt", "wb").close()
     assert len(snapshot.find_snapshots(populated)) == 1
     removed = snapshot.delete_snapshots(populated)
-    assert len(removed) == 1
+    assert len(removed) == 2  # the snapshot and the leftover partial
     assert os.path.exists(base) and os.path.exists(other)
+    assert os.path.exists(base + ".v1.14-backup-3.txt")
     assert snapshot.find_snapshots(populated) == []
 
 
@@ -203,3 +204,42 @@ def test_hard_link_name_collision_is_reported_without_fallback(populated, monkey
     with pytest.raises(SnapshotExistsError):
         snapshot.create_snapshot(populated)
     assert reserved == []
+
+
+def test_same_second_start_keeps_first_snapshot_and_leaves_no_partial(populated, monkeypatch):
+    monkeypatch.setattr(sqlite_adapter, "_utc_timestamp", lambda: "20260101T000000Z")
+    first = snapshot.create_snapshot(populated)
+    with pytest.raises(SnapshotExistsError):
+        snapshot.create_snapshot(populated)
+    assert os.path.exists(first.location)
+    assert [f for f in _files(populated) if f.endswith(".partial")] == []
+
+
+def test_colliding_partial_of_another_process_is_never_removed(populated, monkeypatch):
+    monkeypatch.setattr(sqlite_adapter, "_utc_timestamp", lambda: "20260101T000000Z")
+    monkeypatch.setattr(sqlite_adapter, "_partial_token", lambda: "1-same")
+    other = populated.settings_dict["NAME"] + ".v1.14-backup-20260101T000000Z.sqlite3.1-same.partial"
+    with open(other, "wb") as handle:
+        handle.write(b"other process")
+    with pytest.raises(SnapshotError, match="another snapshot run") as info:
+        snapshot.create_snapshot(populated)
+    assert not isinstance(info.value, SnapshotExistsError)
+    with open(other, "rb") as handle:
+        assert handle.read() == b"other process"
+
+
+def test_partial_names_differ_per_call():
+    assert sqlite_adapter._partial_token() != sqlite_adapter._partial_token()
+
+
+def test_find_incomplete_lists_only_partials_of_the_pattern(populated):
+    name = populated.settings_dict["NAME"]
+    mine = name + ".v1.14-backup-20260101T000000Z.sqlite3.9-ab.partial"
+    for path in (mine, name + ".other.partial", name + ".v1.14-backup-20260101T000000Z.sqlite3"):
+        open(path, "wb").close()
+    assert [s.location for s in sqlite_adapter.find_incomplete_snapshots(populated)] == [mine]
+    assert [s.location for s in sqlite_adapter.find_snapshots(populated)] == [
+        name + ".v1.14-backup-20260101T000000Z.sqlite3"
+    ]
+    assert mine in sqlite_adapter.delete_snapshots(populated)
+    assert not os.path.exists(mine)

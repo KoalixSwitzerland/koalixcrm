@@ -29,10 +29,10 @@ everything else that changes for operators: [release-notes-v2.0.0.md](release-no
 Stop the application so no write is in flight, then take a backup and store it somewhere safe (not on the
 same disk as the database).
 
-SQLite (file copy):
+SQLite (with the application stopped; `cp` of the file also works, but only while nothing writes to it):
 
 ```bash
-cp /path/to/db.sqlite3 /path/to/db.sqlite3.backup
+sqlite3 /path/to/db.sqlite3 ".backup /path/to/db.sqlite3.backup"
 ```
 
 PostgreSQL:
@@ -297,9 +297,11 @@ python manage.py v1_snapshot_status
 ```
 
 Output: `Snapshot file: <path> (<n> bytes)` (SQLite), `Snapshot schema: koalixcrm_v1_snapshot (<n> tables)`
-(PostgreSQL), or `No snapshot of the 1.14 data exists.`
+(PostgreSQL), or `No snapshot of the 1.14 data exists.` Leftover files of an aborted snapshot run (SQLite) are
+listed separately as `incomplete snapshot file: <path> (<n> bytes)`.
 
-Delete the snapshot (SQLite: every file `<db>.v1.14-backup-*.sqlite3`; PostgreSQL: the schema
+Delete the snapshot (SQLite: every file `<db>.v1.14-backup-*.sqlite3` and every incomplete
+`<db>.v1.14-backup-*.partial` file; PostgreSQL: the schema
 `koalixcrm_v1_snapshot`; the database with the v2 data is untouched):
 
 ```bash
@@ -307,7 +309,9 @@ python manage.py v1_snapshot_delete --confirm-delete
 ```
 
 Without `--confirm-delete` nothing is deleted, the command names the snapshot and exits with an error. After
-deleting, later starts no longer log the reminder. Only this command deletes a snapshot.
+deleting, later starts no longer log the reminder. If the database is not at v2 yet, the command warns that the
+snapshot may be the only fallback besides your own backup, and deletes it anyway (the flag is your
+confirmation). Only this command deletes a snapshot.
 
 ## Restore
 
@@ -366,7 +370,11 @@ as the database owner, and add `-v ON_ERROR_STOP=1` so that `psql` stops at the 
 
 1. Stop all services. Take a dump of the current state for analysis (optional):
    `pg_dump --format=custom --file=koalixcrm-v2-failed.dump <database>`.
-2. Remove the v2 tables from the Django schema (the snapshot schema stays):
+2. Remove the v2 tables from the Django schema (the snapshot schema stays).
+
+   **Warning:** this drops every table in the schema `public`, including tables of other applications in a
+   shared database and tables of extensions such as PostGIS. If the schema holds anything besides KoalixCRM,
+   do not use this restore; use [Restore C](#c-postgresql-from-the-pg_dump-backup) instead.
 
    ```sql
    DO $$
@@ -383,6 +391,18 @@ as the database owner, and add `-v ON_ERROR_STOP=1` so that `psql` stops at the 
    ```bash
    python manage.py migrate
    ```
+
+   Check that every snapshot table exists in `public` now; the query lists the snapshot tables that are
+   missing:
+
+   ```sql
+   SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'koalixcrm_v1_snapshot' AND c.relkind IN ('r', 'p')
+      AND NOT EXISTS (SELECT 1 FROM pg_tables p WHERE p.schemaname = 'public' AND p.tablename = c.relname);
+   ```
+
+   If it returns any row, stop: the copy in the next step would fail or lose data. Use
+   [Restore C](#c-postgresql-from-the-pg_dump-backup) instead.
 
 4. Copy the data from the snapshot into the 1.14 tables, in one transaction (all or nothing). This empties the
    tables first, including rows the 1.14 migrations just seeded, and replaces `django_migrations` by the
@@ -413,6 +433,12 @@ as the database owner, and add `-v ON_ERROR_STOP=1` so that `psql` stops at the 
    python manage.py sqlsequencereset crm accounting djangoUserExtension subscriptions auth contenttypes admin sessions | psql <database>
    ```
 
+   Then reset the sequence of `django_migrations`, which `sqlsequencereset` does not cover:
+
+   ```sql
+   SELECT setval(pg_get_serial_sequence('django_migrations','id'), (SELECT max(id) FROM django_migrations));
+   ```
+
 6. Check the counts (above), then start the 1.14.x software.
 7. A later second attempt at the upgrade needs the snapshot schema gone, otherwise it aborts. Drop it once you
    no longer need it: `DROP SCHEMA koalixcrm_v1_snapshot CASCADE;`
@@ -426,9 +452,13 @@ container exits with that code before Gunicorn starts. For steps 1 to 4 the data
 | --- | --- | --- |
 | `KoalixCRM v2.0.0: The database is at version 1.14.x. The migration is one-way and cannot be rolled back inside the database (no in-place downgrade). Back up the database first:` | The gate variable is missing or has another value | Back up ([step 1](#1-back-up-the-database)), then set the [gate variable](#the-gate-variable) |
 | `KoalixCRM v2.0.0: The database is older than version 1.14.x. There is no migration path from this state. Upgrade to version 1.14.x first, then to v2.0.0.` | The database predates 1.14.x | Update to 1.14.x with the 1.14.x software, then upgrade |
+| `KoalixCRM v2.0.0: The migration history is missing, but 1.14 data tables are present; nothing was changed. See the guide:` | `django_migrations` is missing or empty, but the table `crm_contact` exists: a populated 1.14 database whose history was lost, or a wrong database | Check that `SQL_DATABASE` points at the right database. Restore the migration history from your backup; do not run the upgrade on this state |
 | `KoalixCRM v2.0.0: The state of the database cannot be determined; the migration history is not readable. Nothing was changed.` | The table `django_migrations` cannot be read (rights, connection, damaged database) | Check database connection, user rights and the database; fix and rerun |
 | `KoalixCRM v2.0.0: Unexpected error before the first schema change (<ErrorType>). Nothing was changed.` | An unexpected error in steps 1 to 4 | Read the error type, check the database connection; rerun. If it persists, report it with the error type |
-| `KoalixCRM v2.0.0: A snapshot already exists (<location>) and is not overwritten. Remove it with 'python manage.py v1_snapshot_delete --confirm-delete' or skip the snapshot with KOALIXCRM_V1_SNAPSHOT=skip. Nothing was changed.` | A snapshot from an earlier attempt exists (PostgreSQL: the schema; SQLite: a file with the same name) | If the earlier attempt is finished with, delete it ([Snapshot status and delete](#snapshot-status-and-delete)); only skip when your own backup is enough |
+| `KoalixCRM v2.0.0: A snapshot already exists (<location>) and is not overwritten. Remove it with 'python manage.py v1_snapshot_delete --confirm-delete' or skip the snapshot with KOALIXCRM_V1_SNAPSHOT=skip. Nothing was changed.` | A snapshot from an earlier attempt exists (PostgreSQL: the schema; SQLite: a file with the same name) | If the earlier attempt is finished with, delete it ([Snapshot status and delete](#snapshot-status-and-delete)); only skip when your own backup is enough. On PostgreSQL the schema survives an aborted earlier attempt. Deleting it is safe while the database is still 1.14: your own backup exists (the gate required it) and the snapshot is only a second copy. Check the state with `python manage.py v1_snapshot_status` and the migration log of the earlier attempt; no applied v2 migrations means the database is still 1.14 |
+| `KoalixCRM v2.0.0: The snapshot of the 1.14 data could not be created: another snapshot run is writing '<file>'. ...` | Two starts ran at the same time | Wait for the other start to finish, check `v1_snapshot_status`, rerun |
+| `incomplete snapshot file: <path> (<n> bytes)` (output of `v1_snapshot_status`) | A snapshot run was aborted and left a partial file | Remove it with `python manage.py v1_snapshot_delete --confirm-delete` once no start is running |
+| `Warning: the database is not at v2 yet (state: <state>). The snapshot may be the only fallback besides your own backup. It is deleted because --confirm-delete is set.` | `v1_snapshot_delete --confirm-delete` was run before the database reached v2 | Warning only; the snapshot is deleted. Make sure your own backup is good |
 | `KoalixCRM v2.0.0: The snapshot of the 1.14 data could not be created: <cause>. Fix the cause or skip the snapshot with KOALIXCRM_V1_SNAPSHOT=skip. Nothing was changed.` | The snapshot failed; the cause is in the message: disk full or no write permission in the database directory; `CREATE` or `SELECT` right missing (PostgreSQL); `the row count of table '<table>' differs from the source` (something writes to the database during the snapshot); `the database is not a file` (in-memory or URI SQLite name); `an outer transaction is open`; `no schema of the search_path exists` | Fix the cause and rerun. Make sure no other process writes to the database. Skip only if your own backup is enough |
 | `No snapshot possible for the database system '<vendor>'.` (inside the message above) | Your database is neither SQLite nor PostgreSQL | Take your own backup and set `KOALIXCRM_V1_SNAPSHOT=skip` |
 | `KOALIXCRM_V1_SNAPSHOT=skip is set: no snapshot of the 1.14 data is created. Returning to 1.14.x is only possible from the operator's own backup.` | Warning only; the run continues | Make sure your own backup is good |

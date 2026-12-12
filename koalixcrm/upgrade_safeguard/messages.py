@@ -26,7 +26,8 @@ def refusal_message() -> str:
     return (
         "KoalixCRM v2.0.0: The database is at version 1.14.x. The migration is one-way and cannot be\n"
         "rolled back inside the database (no in-place downgrade). Back up the database first:\n"
-        "  SQLite:     cp <path-to-database> <path-to-database>.backup\n"
+        "  SQLite:     stop the application first, then\n"
+        '          sqlite3 <path-to-database> ".backup <path-to-database>.backup"\n'
         "  PostgreSQL: pg_dump --format=custom --file=koalixcrm-backup.dump <database>\n"
         "Store the backup in a safe place, then set the environment variable\n"
         f"  {BACKUP_CONFIRMED_VARIABLE}={BACKUP_CONFIRMED_VALUE}\n"
@@ -39,6 +40,13 @@ def older_than_1_14_message() -> str:
         "KoalixCRM v2.0.0: The database is older than version 1.14.x. There is no migration path from "
         "this state. Upgrade to version 1.14.x first, then to v2.0.0. "
         f"Guide: {MIGRATION_DOCUMENT}"
+    )
+
+
+def history_missing_message() -> str:
+    return (
+        "KoalixCRM v2.0.0: The migration history is missing, but 1.14 data tables are present; "
+        f"nothing was changed. See the guide: {MIGRATION_DOCUMENT}"
     )
 
 
@@ -113,6 +121,17 @@ def status_sqlite_line(path: str, size_bytes: int) -> str:
 
 def status_postgresql_line(schema: str, table_count: int) -> str:
     return f"Snapshot schema: {schema} ({table_count} tables)"
+
+
+def status_incomplete_line(path: str, size_bytes: int) -> str:
+    return f"incomplete snapshot file: {path} ({size_bytes} bytes)"
+
+
+def delete_before_v2_warning(state: str) -> str:
+    return (
+        f"Warning: the database is not at v2 yet (state: {state}). The snapshot may be the only "
+        "fallback besides your own backup. It is deleted because --confirm-delete is set."
+    )
 
 
 def delete_requires_flag_message(locations: Iterable[str]) -> str:
