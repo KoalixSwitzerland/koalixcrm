@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Input of the commercial-document XSL templates, built exactly like the PDF export
+  service does (XmlAggregator -> CommercialDocumentXmlBuilder, PartyXmlBuilder,
+  PositionXmlBuilder, UserExtensionXmlBuilder, document_meta). Empty values are
+  left out, as the service leaves them out.
+-->
+<koalixcrm-export>
+  <commercial_document type="Invoice" id="17">
+    <contract>12</contract>
+    <staff>5</staff>
+    <template_set>3</template_set>
+    <external_reference>EXT-REF-77</external_reference>
+    <description>Beratung Januar</description>
+    <discount>0</discount>
+    <last_pricing_date>2025-01-30</last_pricing_date>
+    <last_calculated_price>1200.00</last_calculated_price>
+    <last_calculated_tax>97.20</last_calculated_tax>
+    <date_of_creation>2025-01-31T10:15:00Z</date_of_creation>
+    <last_modification>2025-01-31T10:15:00Z</last_modification>
+    <currency id="1"><short_name>CHF</short_name><description>Swiss Franc</description></currency>
+    <party id="42" type="organization">
+      <display_name>ACME SA</display_name>
+      <organization>
+        <legal_name>ACME SA</legal_name>
+        <legal_form>ag</legal_form>
+        <legal_seat_country>CH</legal_seat_country>
+      </organization>
+      <postal_address purpose="shipping" is_primary="false">
+        <address_line_1>Lagerweg 3</address_line_1>
+        <zip_code>8002</zip_code>
+        <town>Lagerstadt</town>
+        <country>CH</country>
+      </postal_address>
+      <postal_address purpose="billing" is_primary="true">
+        <address_line_1>Bahnhofstrasse 12</address_line_1>
+        <address_line_2>c/o Muster AG</address_line_2>
+        <address_line_3>Postfach 7</address_line_3>
+        <address_line_4>Eingang B</address_line_4>
+        <zip_code>8001</zip_code>
+        <town>Zuerich</town>
+        <country>CH</country>
+      </postal_address>
+      <phone_number purpose="primary" is_primary="true">+41441234567</phone_number>
+      <email_address purpose="billing" is_primary="true">billing@acme.example</email_address>
+    </party>
+    <items>
+      <position id="202">
+        <position_number>20</position_number>
+        <description>Zweite Position</description>
+        <quantity>2.00</quantity>
+        <discount>0</discount>
+        <position_price_per_unit>50.00</position_price_per_unit>
+        <last_calculated_price>100.00</last_calculated_price>
+        <last_calculated_tax>8.10</last_calculated_tax>
+        <unit id="3"><description>Stueck</description><short_name>Stk</short_name></unit>
+        <product_type id="302">
+          <title>Lizenz</title>
+          <product_type_identifier>LIC-1</product_type_identifier>
+          <description>Produktbeschreibung der Lizenz</description>
+          <tax_rate>8.1</tax_rate>
+        </product_type>
+      </position>
+      <position id="201">
+        <position_number>10</position_number>
+        <description>Beratungsstunden</description>
+        <quantity>10.00</quantity>
+        <discount>0</discount>
+        <position_price_per_unit>110.00</position_price_per_unit>
+        <last_calculated_price>1100.00</last_calculated_price>
+        <last_calculated_tax>89.10</last_calculated_tax>
+        <unit id="2"><description>Stunde</description><short_name>h</short_name></unit>
+        <product_type id="301">
+          <title>Beratung</title>
+          <product_type_identifier>CONS-H</product_type_identifier>
+          <tax_rate>8.1</tax_rate>
+        </product_type>
+      </position>
+    </items>
+    <tax_summary>
+      <tax_bucket rate="8.1"><taxable_amount>1200.00</taxable_amount><tax_amount>97.20</tax_amount></tax_bucket>
+    </tax_summary>
+    <text_paragraphs>
+      <text_paragraph purpose="BS">Sehr geehrte Damen und Herren</text_paragraph>
+      <text_paragraph purpose="AS">Wir erlauben uns folgende Positionen zu verrechnen.</text_paragraph>
+      <text_paragraph purpose="AT">Vielen Dank fuer Ihren Auftrag.</text_paragraph>
+    </text_paragraphs>
+    <extra>
+      <payable_until>2025-02-15</payable_until>
+      <payment_bank_reference>RF18 5390 0754 7034</payment_bank_reference>
+      <status>S</status>
+    </extra>
+  </commercial_document>
+  <user_extension id="8">
+    <user id="6">
+      <username>b.muster</username>
+      <first_name>Beat</first_name>
+      <last_name>Muster</last_name>
+      <email>b.muster@example.com</email>
+    </user>
+    <default_template_set>3</default_template_set>
+    <default_currency id="1"><short_name>CHF</short_name></default_currency>
+    <postal_address purpose="primary" is_primary="true">
+      <valid_from>2024-01-01</valid_from>
+      <address_line_1>Technoparkstrasse 1</address_line_1>
+      <address_line_2>Floor 4</address_line_2>
+      <zip_code>8005</zip_code>
+      <town>Zuerich</town>
+      <state>ZH</state>
+      <country>CH</country>
+      <subdivision_code>ZH</subdivision_code>
+    </postal_address>
+    <phone_address purpose="primary" is_primary="true">+41447654321</phone_address>
+    <email_address purpose="primary" is_primary="true">b.muster@example.com</email_address>
+  </user_extension>
+  <document_meta>
+    <addresser>Muster AG, Technoparkstrasse 1, CH-8005 Zuerich</addresser>
+    <page_footer_left>Muster AG</page_footer_left>
+    <page_footer_middle>www.muster.example</page_footer_middle>
+    <banking_account_reference>CHF IBAN CH00 0000 0000 0000 0000 0</banking_account_reference>
+    <logo_filename>logo</logo_filename>
+  </document_meta>
+</koalixcrm-export>

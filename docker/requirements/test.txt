@@ -4,3 +4,4 @@ pytest-django>=4.7.0
 selenium>=4.16.0
 factory_boy>=3.3.0
 pylint>=3.1.0
+lxml==6.2.1

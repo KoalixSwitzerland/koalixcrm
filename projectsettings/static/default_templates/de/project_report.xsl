@@ -418,7 +418,6 @@
                     </fo:block>
                     <fo:block id="last-page"></fo:block>
                 </fo:flow>
-                <xsl:apply-templates/>
             </fo:page-sequence>
         </fo:root>
     </xsl:template>

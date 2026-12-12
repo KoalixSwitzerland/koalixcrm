@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- XmlAggregator.buildWorkReport -> WorkReportXmlBuilder. -->
+<koalixcrm-export>
+  <user_extension><user>6</user></user_extension>
+  <object model="auth.user" pk="6"><username>b.muster</username></object>
+  <range_from day="1" week="1" week_day="3" month="1" year="2025">2025-01-01</range_from>
+  <range_to day="31" week="5" week_day="5" month="1" year="2025">2025-01-31</range_to>
+  <object model="crm.project" pk="9"><project_name>Website Relaunch</project_name></object>
+  <object model="djangoUserExtension.userextension" pk="8">
+    <Day_Work_Hours day="15" week="3" week_day="3" month="1" year="2025">5.0</Day_Work_Hours>
+    <Day_Project_Work_Hours day="15" week="3" week_day="3" month="1" year="2025" project="9">5.0</Day_Project_Work_Hours>
+    <Week_Work_Hours week="3" year="2025">5.0</Week_Work_Hours>
+    <Week_Project_Work_Hours week="3" year="2025" project="9">5.0</Week_Project_Work_Hours>
+    <Month_Work_Hours month="1" year="2025">5.0</Month_Work_Hours>
+    <Month_Project_Work_Hours month="1" year="2025" project="9">5.0</Month_Project_Work_Hours>
+  </object>
+  <object model="crm.work" pk="71">
+    <task>31</task>
+    <human_resource>6</human_resource>
+    <date>2025-01-15</date>
+    <short_description>Skizzen</short_description>
+    <description>Skizzen der Startseite</description>
+    <worked_hours>5.0</worked_hours>
+  </object>
+</koalixcrm-export>

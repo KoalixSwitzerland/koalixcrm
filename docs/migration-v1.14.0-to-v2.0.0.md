@@ -767,10 +767,14 @@ dashes removed they compare as numbers. Put this inside `<xsl:template match="ko
 
 ### The tool
 
-`tools/migrate_xsl_v1_to_v2.py` rewrites the mechanical rules in place: rules 1, 2, 4, 6, 10, 11, 12 and 13, the
-user fields of rule 7, and the paths of rule 5 (the addressee names stay manual). It needs only Python 3 and runs from a checkout of this repository at
-the v2.0.0 tag; it is not part of the Docker images or the wheel. **It overwrites the files**: work on copies
-or look at the diff first with `--dry-run`.
+`tools/migrate_xsl_v1_to_v2.py` rewrites the mechanical rules in place: rules 1 to 4 and 6 to 13, the user
+fields of rule 7, and the paths of rule 5 (the addressee names of a person stay manual). It also replaces the
+addressee block (name and address lines, rule 6) and the logo by the v2 form, and it removes a trailing
+`<xsl:apply-templates/>` that would copy the text of the document into the page. The phone number of
+`crm.phoneaddress` is translated to the party (rule 6); where the template prints the phone of the issuing user,
+change it to `user_extension/phone_address[1]` (rule 7). It needs only Python 3 and runs from a checkout of this
+repository at the v2.0.0 tag; it is not part of the Docker images or the wheel. **It overwrites the files**: work
+on copies or look at the diff first with `--dry-run`.
 
 ```bash
 python tools/migrate_xsl_v1_to_v2.py --dry-run templates/invoice.xsl
@@ -786,9 +790,8 @@ python tools/migrate_xsl_v1_to_v2.py --all
 ```
 
 `--all` processes every `*.xsl` in that directory and in the two default-template directories of the
-repository (`projectsettings/static/default_templates/de` and `.../en`); the repository directories are looked up
-at the fixed location `/app/koalixcrm`, so on any other location only your directory is processed and you
-list the default templates as files. The tool prints per file which rules it applied.
+repository (`projectsettings/static/default_templates/de` and `.../en`), which the tool finds relative to its own
+location. The tool prints per file which rules it applied.
 
 **After the tool, finish by hand.** The tool marks places that need a decision with `MIGRATION_TODO`; find them
 with:
@@ -800,17 +803,11 @@ grep -n MIGRATION_TODO templates/*.xsl
 | Marker in the XPath | Replace by |
 | --- | --- |
 | `_MIGRATION_TODO_addressee_pre_name`, `_MIGRATION_TODO_addressee_name` | the addressee [snippet](#party-contact-becomes-party) (rule 5) |
-| `_MIGRATION_TODO_templateset_addresser` | `document_meta/addresser` (rule 8) |
-| `_MIGRATION_TODO_documenttemplate_pagefooterleft`, `..._pagefootermiddle`, `..._bankingaccountref`, `..._logo`, `_MIGRATION_TODO_filebrowser_directory` | the `document_meta` elements of rule 8 |
-| `_MIGRATION_TODO_textparagraph` | `commercial_document/text_paragraphs/text_paragraph` (rule 9) |
+| `_MIGRATION_TODO_number_is_part_of_address_line_1` | nothing: street and number are one value in `address_line_1` (rule 6) |
+| `_MIGRATION_TODO_documenttemplate_...`, `_MIGRATION_TODO_templateset_...` | the `document_meta` element of rule 8 for that field, if there is one |
 
 A marker is an element name that selects nothing, so an unfinished template renders without error but leaves
-the text out. Also search for the fields of rule 3 that the tool leaves directly below the document, and move
-them into `extra`:
-
-```bash
-grep -nE "commercial_document/(payable_until|payment_bank_reference|valid_until|status|iteration_number|corrects_invoice|issue_date|reason|tracking_reference)" templates/*.xsl
-```
+the text out.
 
 ### Check a migrated template
 
