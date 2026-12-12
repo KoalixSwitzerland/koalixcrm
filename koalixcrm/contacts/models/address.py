@@ -58,6 +58,28 @@ class Address(WorkspaceScopedModel):
         verbose_name = _("Address")
         verbose_name_plural = _("Addresses")
 
+    @property
+    def address_line_1(self) -> str | None:
+        """Street and house number joined by one space (e.g. "Bahnhofstrasse 12").
+
+        Single place of the join rule for the flat ``address_line_1..4`` shape
+        read by the PDF export service. Empty when both parts are empty.
+        """
+        parts = [p.strip() for p in (self.street, self.number) if p and p.strip()]
+        return ' '.join(parts) if parts else None
+
+    @property
+    def address_line_2(self) -> str | None:
+        return self.additional_address_line_1
+
+    @property
+    def address_line_3(self) -> str | None:
+        return self.additional_address_line_2
+
+    @property
+    def address_line_4(self) -> str | None:
+        return self.additional_address_line_3
+
     def __str__(self) -> str:
         street_part = ' '.join(p for p in (self.street, self.number) if p)
         parts = [street_part or None, self.zip_code, self.town, self.country]
