@@ -58,10 +58,16 @@ stabilized releases are promoted to `main`. (Upstream's original notes:
 
 ### Branches
 - `main` — production. Every commit on `main` is a release, tagged `vX.Y.Z`.
-- `develop` — integration branch.
+- `develop` — integration branch and the default branch of the repository: a clone checks out `develop`, and pull requests target it unless stated otherwise.
 - `feature/*` — short-lived, branched from `develop`.
 - `release/*` — short-lived stabilization branch, branched from `develop`.
 - `hotfix/*` — urgent fix branched from `main`, merged back to both `main` and `develop`.
+
+### Dependency vulnerability gate
+
+Every pull request against `develop` runs the required check `Dependency Vulnerability Gate`; it
+scans the built images for HIGH/CRITICAL findings in application libraries. Locally, `make vuln-scan`
+gives the same verdict. See [docs/dependency-vulnerability-gate.md](docs/dependency-vulnerability-gate.md).
 
 ### Visual overview
 

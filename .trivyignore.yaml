@@ -1,0 +1,20 @@
+# Exceptions of the dependency vulnerability gate (ORG-BE-ADR-0015 §4).
+# Every entry needs `id`, a non-empty `statement` and `expired_at`; after
+# `expired_at` the finding blocks again. Reviewed like code. Example:
+#
+#   - id: CVE-2026-00000
+#     paths:
+#       - "usr/local/lib/python3.13/site-packages/example-1.0.0.dist-info/METADATA"
+#     statement: Why this finding does not apply, or what is waited for.
+#     expired_at: 2027-01-31
+vulnerabilities:
+  - id: CVE-2025-47273
+    statement: >-
+      setuptools 70.3.0 is not installed in the images. Trivy takes it from the
+      SBOM that pip ships in its dist-info, which lists the pkg_resources module
+      pip vendors from setuptools 70.3.0 (pip/_vendor/vendor.txt). The
+      vulnerability is a path traversal in setuptools.package_index.PackageIndex,
+      a module pip does not vendor and the application never imports. Recheck
+      when pip vendors a newer setuptools, and narrow this entry to the SBOM path
+      from the JSON report of the gate run.
+    expired_at: 2027-03-31

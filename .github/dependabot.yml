@@ -1,0 +1,57 @@
+# ORG-BE-ADR-0015 §8 / REQ-0037.
+# No `target-branch`: pull requests go to the default branch (develop).
+# Pull requests are reviewed and merged by hand, never automatically, and
+# run the Dependency Vulnerability Gate like any other.
+# Minor and patch version updates are grouped into one pull request per
+# ecosystem; a major version update comes as its own pull request. Security
+# updates are grouped per ecosystem whatever their size. These groups govern,
+# the repository's "Grouped security updates" setting stays off.
+version: 2
+updates:
+  # Keeps the pin of quaq-tool-001-02-ci-workflows current (and the other actions).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      github-actions-version-updates:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      github-actions-security-updates:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # setup.py (install_requires, extras).
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      pip-setup-version-updates:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      pip-setup-security-updates:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # django.txt, celery.txt, test.txt.
+  - package-ecosystem: pip
+    directory: /docker/requirements
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      pip-version-updates:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+      pip-security-updates:
+        applies-to: security-updates
+        patterns: ["*"]
