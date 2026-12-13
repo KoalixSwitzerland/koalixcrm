@@ -1,0 +1,65 @@
+name: Release Image Scan
+
+# ORG-BE-ADR-0015 §7 / REQ-0034. Weekly scan of the current release images
+# (koalixcrm_django and koalixcrm_celery at the latest vX.Y.Z tag). Blocks nothing
+# and creates no issue: the run is red while a release image has a blocking-class
+# finding, so GitHub notifies. Scheduled workflows run from the default branch
+# (develop). Monday, same weekly cycle as .github/dependabot.yml.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  latest-release:
+    name: Determine the latest release images
+    runs-on: ubuntu-latest
+    outputs:
+      images: ${{ steps.images.outputs.images }}
+    steps:
+      - name: Checkout koalixcrm (tags only needed)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          fetch-tags: true
+          persist-credentials: false
+
+      # Image tag X.Y.Z (no leading v) of the newest git tag vX.Y.Z, as published by
+      # docker-django.yml / docker-celery.yml (semver pattern {{version}}); dev tags
+      # (vX.Y.Z-devN) are excluded. GHCR references are lowercase.
+      - name: Determine image references
+        id: images
+        env:
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          tag=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
+          if [ -z "$tag" ]; then
+            echo "::notice::No release tag vX.Y.Z found, nothing to scan."
+            echo "images=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          version="${tag#v}"
+          owner="${OWNER,,}"
+          {
+            echo "images<<EOF_IMAGES"
+            echo "ghcr.io/${owner}/koalixcrm_django:${version}"
+            echo "ghcr.io/${owner}/koalixcrm_celery:${version}"
+            echo "EOF_IMAGES"
+          } >> "$GITHUB_OUTPUT"
+
+  scan:
+    name: Scan the current release images
+    needs: latest-release
+    if: needs.latest-release.outputs.images != ''
+    permissions:
+      contents: read
+      packages: read
+    uses: QuantalQ/quaq-tool-001-02-ci-workflows/.github/workflows/release-image-scan.yml@20758ff64274e06f884d6e36d2fd48a4f407f8a6 # v0.1.0
+    with:
+      images: ${{ needs.latest-release.outputs.images }}

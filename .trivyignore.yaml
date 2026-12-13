@@ -1,0 +1,10 @@
+# Exceptions of the dependency vulnerability gate (ORG-BE-ADR-0015 §4).
+# Every entry needs `id`, a non-empty `statement` and `expired_at`; after
+# `expired_at` the finding blocks again. Reviewed like code. Example:
+#
+#   - id: CVE-2026-00000
+#     paths:
+#       - "usr/local/lib/python3.13/site-packages/example-1.0.0.dist-info/METADATA"
+#     statement: Why this finding does not apply, or what is waited for.
+#     expired_at: 2027-01-31
+vulnerabilities: []
