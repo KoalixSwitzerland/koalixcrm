@@ -27,6 +27,11 @@ updates:
   # setup.py (install_requires, extras).
   - package-ecosystem: pip
     directory: /
+    # django-filebrowser 5.0.0 (latest) requires django-grappelli>=4.0,<4.1.
+    # Lift this once a filebrowser release allows a newer grappelli.
+    ignore:
+      - dependency-name: django-grappelli
+        versions: [">=4.1"]
     schedule:
       interval: weekly
       day: monday
@@ -43,6 +48,11 @@ updates:
   # django.txt, celery.txt, test.txt.
   - package-ecosystem: pip
     directory: /docker/requirements
+    # django-filebrowser 5.0.0 (latest) requires django-grappelli>=4.0,<4.1.
+    # Lift this once a filebrowser release allows a newer grappelli.
+    ignore:
+      - dependency-name: django-grappelli
+        versions: [">=4.1"]
     schedule:
       interval: weekly
       day: monday
