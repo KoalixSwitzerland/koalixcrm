@@ -20,7 +20,7 @@ jobs:
       run: | 
         docker-compose run --service-ports web coverage run -m pytest  --cov=koalixcrm --cov-branch --cov-report xml:test_report/coverage.xml --cov-report term
     - name: Upload Coverage Report
-      uses: actions/upload-artifact@v2
+      uses: actions/upload-artifact@v7
       with:
         name: coverage-report
         path: test_results/coverage.xml
