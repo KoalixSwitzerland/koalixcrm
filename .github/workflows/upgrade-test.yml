@@ -58,10 +58,10 @@ jobs:
 
     steps:
       - name: Checkout koalixcrm (code under test)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Checkout the 1.14.x source (tag from env.V1_GIT_TAG)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ env.V1_GIT_TAG }}
           path: koalixcrm-v1

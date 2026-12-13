@@ -187,7 +187,7 @@ jobs:
       # token is no longer kept in the repo's git config, and this job relies
       # on the checkout credential carrying every later `git push`.
       - name: Checkout code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           ref: develop
@@ -272,7 +272,7 @@ jobs:
       # checkout (KOALIXCRM_FOP_DIR, default ./../koalixcrm-fop-service from
       # the compose file in koalixcrm_system/), same step as test.yml.
       - name: Checkout koalixcrm-fop-service
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/koalixcrm-fop-service
           path: koalixcrm-fop-service
