@@ -57,3 +57,21 @@ def test_unreadable_log_is_fail_closed(file_database):
 
 def test_state_rules_do_not_need_a_database():
     assert classification._state_of([]) is State.EMPTY
+
+
+def test_has_v1_14_data_tables(file_database):
+    make_database(file_database, None, with_contacts=False)
+    assert classification.has_v1_14_data_tables(file_database) is False
+    with file_database.cursor() as cursor:
+        cursor.execute("CREATE TABLE crm_contact (id integer)")
+    assert classification.has_v1_14_data_tables(file_database) is True
+
+
+def test_has_v1_14_data_tables_fake_postgresql_connection():
+    class Conn:
+        class introspection:
+            @staticmethod
+            def table_names():
+                return ["crm_contact"]
+
+    assert classification.has_v1_14_data_tables(Conn()) is True

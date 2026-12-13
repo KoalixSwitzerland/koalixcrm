@@ -21,11 +21,14 @@ class Command(BaseCommand):
             return
         try:
             found = snapshot.find_snapshots(connection)
+            incomplete = snapshot.find_incomplete_snapshots(connection)
         except (UpgradeSafeguardError, OSError) as exc:
             raise CommandError(str(exc)) from exc
-        if not found:
+        if not found and not incomplete:
             self.stdout.write(messages.status_none_message())
             return
+        for item in incomplete:
+            self.stdout.write(messages.status_incomplete_line(item.location, item.size_bytes or 0))
         for item in found:
             if item.table_count is not None:
                 self.stdout.write(messages.status_postgresql_line(item.location, item.table_count))

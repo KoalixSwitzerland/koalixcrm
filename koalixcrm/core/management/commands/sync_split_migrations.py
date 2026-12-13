@@ -23,7 +23,8 @@ The command is also the guard of the one-way upgrade from 1.14.x. Order of the
 steps; none runs before an earlier one:
 
 1. classify the database (read only)
-2. abort if the database predates 1.14.x
+2. abort if the database predates 1.14.x, or if the migration history is
+   missing while 1.14 data tables exist
 3. gate: the operator confirmed a backup (state 1.14 only)
 4. snapshot of the 1.14 data, unless skipped (state 1.14 only)
 5. rebuild ``django_migrations`` (SQLite only)
@@ -104,6 +105,8 @@ class Command(BaseCommand):
             state = classification.classify(connection)
             if state is classification.State.OLDER:
                 raise CommandError(messages.older_than_1_14_message())
+            if state is classification.State.EMPTY and classification.has_v1_14_data_tables(connection):
+                raise CommandError(messages.history_missing_message())
             if state is not classification.State.V1_14:
                 return
             gate.require_backup_confirmation()

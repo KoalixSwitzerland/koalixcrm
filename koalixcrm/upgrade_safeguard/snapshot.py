@@ -43,6 +43,13 @@ def find_snapshots(connection=None) -> list[Snapshot]:
     return adapter.find_snapshots(connection) if adapter else []
 
 
+def find_incomplete_snapshots(connection=None) -> list[Snapshot]:
+    connection = _connection(connection)
+    adapter = _adapter(connection)
+    finder = getattr(adapter, "find_incomplete_snapshots", None)
+    return finder(connection) if finder else []
+
+
 def delete_snapshots(connection=None) -> list[str]:
     connection = _connection(connection)
     adapter = _adapter(connection)

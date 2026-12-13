@@ -26,7 +26,8 @@ def test_missing_or_wrong_value_is_refused(value):
 def test_refusal_message_has_the_five_parts():
     text = messages.refusal_message()
     assert "one-way" in text and "rolled back" in text
-    assert "cp " in text
+    assert 'sqlite3 <path-to-database> ".backup <path-to-database>.backup"' in text
+    assert "stop the application" in text
     assert "pg_dump" in text
     assert f"KOALIXCRM_V1_BACKUP_CONFIRMED={VALUE}" in text
     assert "docs/migration-v1.14.0-to-v2.0.0.md" in text

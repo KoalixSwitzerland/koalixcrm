@@ -13,6 +13,8 @@ V2_APPS = frozenset({"core", "contacts", "contract_object_management", "products
 V1_14_APP = "crm"
 V1_14_LAST_MIGRATION = "0059_auto_20240329_2207"
 MIGRATIONS_TABLE = "django_migrations"
+# Tables that prove 1.14 data exists even when the migration history is missing.
+V1_14_DATA_TABLES = ("crm_contact",)
 
 
 class State(enum.Enum):
@@ -51,3 +53,13 @@ def _state_of(rows) -> State:
     if V1_14_APP in apps:
         return State.OLDER
     return State.EMPTY
+
+
+def has_v1_14_data_tables(connection=None) -> bool:
+    """True if a known 1.14 data table exists (read only, fail-closed)."""
+    connection = connection or connections[DEFAULT_DB_ALIAS]
+    try:
+        present = set(connection.introspection.table_names())
+    except Exception as exc:
+        raise ClassificationError(messages.classification_failed_message()) from exc
+    return any(table in present for table in V1_14_DATA_TABLES)
