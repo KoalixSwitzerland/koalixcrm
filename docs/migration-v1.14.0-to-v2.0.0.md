@@ -542,11 +542,11 @@ of the XML). Save it as `koalixcrm-export-example.xml` if you want to try a temp
         <position_price_per_unit>120.00</position_price_per_unit>
         <last_calculated_price>1200.00</last_calculated_price>
         <last_calculated_tax>97.20</last_calculated_tax>
-        <product_type id="301">
+        <product id="301">
           <title>Consulting hour</title>
           <product_type_identifier>CONS-H</product_type_identifier>
           <tax_rate>8.1</tax_rate>
-        </product_type>
+        </product>
       </position>
     </items>
     <tax_summary>
@@ -601,7 +601,7 @@ Notes on the shape:
   logo. `<user_extension>` appears when the issuing user has a user extension.
 - The XML carries only what the example shows. Contract fields other than the primary key
   (`commercial_document/contract`) are not included, and neither are per-position fields such as
-  `last_pricing_date` (the tax rate is `product_type/tax_rate`). A template that needs other texts keeps them
+  `last_pricing_date` (the tax rate is `product/tax_rate`). A template that needs other texts keeps them
   fixed in the XSL.
 
 ### Rewrite rules
@@ -678,8 +678,8 @@ Apply the rules to every XSL file. Each shows the expression before (1.14.x) and
     - The sort `<xsl:sort select="field[@name=position_number]"/>` (the quotes are missing in 1.14.x) becomes
       `<xsl:sort select="position_number" data-type="number"/>`.
 11. **Product and unit lookups are gone.**
-    - `../object[@model='crm.product' and @pk=$p]/field[@name='title']` becomes `product_type/title`; the same
-      for `description` and `product_type_identifier`; the tax rate is `product_type/tax_rate`.
+    - `../object[@model='crm.product' and @pk=$p]/field[@name='title']` becomes `product/title`; the same
+      for `description` and `product_type_identifier`; the tax rate is `product/tax_rate`.
     - `../object[@model='crm.unit' and @pk=$u]/field[@name='short_name']` becomes `unit/short_name`
       (`unit/description` likewise).
 12. **Currency inside the position loop.** `../object[@model='crm.currency']/field[@name='short_name']` becomes

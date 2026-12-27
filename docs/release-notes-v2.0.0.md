@@ -114,3 +114,5 @@ for v2.0.0; the PDF service otherwise ends with "Document is empty". Action: fol
 - Contacts, customers and suppliers live in the party model; the legacy contact tables are removed by the
   migrations. Action: verify the data on a copy before the upgrade (see the guide).
 - The REST API has no backward compatibility with 1.14.x. Action: adapt every API client.
+- The nested PDF-export JSON names the product's unit and tax `base_uom` and `tax_class` (there is no
+  `default_unit` or `tax`). In the PDF-export XML the product of a position is the element `product`.

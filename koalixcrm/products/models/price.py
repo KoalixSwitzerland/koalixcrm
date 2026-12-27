@@ -111,11 +111,13 @@ class Price(WorkspaceScopedModel):
         if self.currency == currency:
             currency_factor = 1
         else:
-            currency_transform = CurrencyTransform.objects.get(from_currency=self.currency,
-                                                               to_currency=currency,
-                                                               product_type=product_type)
-            if currency_transform:
-                currency_factor = currency_transform.get_transform_factor()
+            try:
+                currency_transform = CurrencyTransform.objects.get(from_currency=self.currency,
+                                                                   to_currency=currency,
+                                                                   product_type=product_type)
+            except CurrencyTransform.DoesNotExist:
+                return currency_factor
+            currency_factor = currency_transform.get_transform_factor()
         return currency_factor
 
     def get_unit_transform_factor(self, unit: Unit, product_type: Product | int) -> Decimal | int:
@@ -124,11 +126,13 @@ class Price(WorkspaceScopedModel):
         if self.unit == unit:
             unit_factor = 1
         else:
-            unit_transform = UnitTransform.objects.get(from_unit=self.unit,
-                                                       to_unit=unit,
-                                                       product_type=product_type)
-            if unit_transform:
-                unit_factor = unit_transform.get_transform_factor()
+            try:
+                unit_transform = UnitTransform.objects.get(from_unit=self.unit,
+                                                           to_unit=unit,
+                                                           product_type=product_type)
+            except UnitTransform.DoesNotExist:
+                return unit_factor
+            unit_factor = unit_transform.get_transform_factor()
         return unit_factor
 
     def get_party_group_transform_factor(self, party: Party | None, product_type: Product | int) -> Decimal | int:

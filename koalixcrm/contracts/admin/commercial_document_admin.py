@@ -152,8 +152,9 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     ) -> CommercialDocumentModel:
         no_price_errors = (CommercialDocumentPosition.NoPriceFound,)
         if apps.is_installed('koalixcrm.products'):
-            product_type_model = apps.get_model('products', 'ProductType')
-            no_price_errors = no_price_errors + (product_type_model.NoPriceFound,)
+            from koalixcrm.products.models.product import Product
+
+            no_price_errors = no_price_errors + (Product.NoPriceFound,)
         try:
             koalixcrm.contracts.models.calculations.Calculations.calculate_document_price(obj, date.today())
             self.message_user(request, "Successfully calculated Prices")

@@ -164,23 +164,21 @@ class PartyNestedSerializer(serializers.Serializer):
         return NestedEmailSerializer(rows, many=True).data
 
 
-class ProductTypeNestedSerializer(serializers.Serializer):
+class ProductNestedSerializer(serializers.Serializer):
     id = serializers.IntegerField(read_only=True)
     product_type_identifier = serializers.CharField(read_only=True)
     title = serializers.CharField(read_only=True)
     description = serializers.CharField(read_only=True)
-    default_unit = OptionUnitJSONSerializer(read_only=True)
-    tax = OptionTaxJSONSerializer(read_only=True)
+    base_uom = OptionUnitJSONSerializer(read_only=True)
+    tax_class = OptionTaxJSONSerializer(read_only=True)
     tax_rate = serializers.SerializerMethodField()
 
-    def get_tax_rate(self, obj: Any) -> str | None:
-        if obj.tax is None:
-            return None
-        return str(obj.tax.get_tax_rate())
+    def get_tax_rate(self, obj: Any) -> str:
+        return str(obj.get_tax_rate())
 
 
 class PositionNestedSerializer(serializers.ModelSerializer):
-    product_type = ProductTypeNestedSerializer(read_only=True)
+    product_type = ProductNestedSerializer(read_only=True)
     unit = OptionUnitJSONSerializer(read_only=True)
 
     class Meta:
@@ -207,8 +205,8 @@ def _compute_tax_summary(positions: list[CommercialDocumentPosition]) -> list[di
     buckets: OrderedDict[str, dict[str, Any]] = OrderedDict()
     for p in positions:
         rate_key = "unknown"
-        if p.product_type is not None and p.product_type.tax is not None:
-            rate_key = str(p.product_type.tax.get_tax_rate())
+        if p.product_type is not None:
+            rate_key = str(p.product_type.get_tax_rate())
         elif p.position_tax_rate is not None:
             rate_key = str(p.position_tax_rate)
         entry = buckets.setdefault(

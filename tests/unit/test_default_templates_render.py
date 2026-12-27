@@ -47,7 +47,7 @@ COMMON_DOCUMENT_VALUES = [
     "Vielen Dank fuer Ihren Auftrag.",  # AT
     "Beratungsstunden",  # position description
     "10,00 h",           # quantity and unit
-    "Lizenz",            # product_type/title
+    "Lizenz",            # product/title
     "Produktbeschreibung der Lizenz",
     "1.200,00",          # last_calculated_price (subtotal)
     "1.297,20",          # price + tax (total)

@@ -54,12 +54,12 @@
         <last_calculated_price>100.00</last_calculated_price>
         <last_calculated_tax>8.10</last_calculated_tax>
         <unit id="3"><description>Stueck</description><short_name>Stk</short_name></unit>
-        <product_type id="302">
+        <product id="302">
           <title>Lizenz</title>
           <product_type_identifier>LIC-1</product_type_identifier>
           <description>Produktbeschreibung der Lizenz</description>
           <tax_rate>8.1</tax_rate>
-        </product_type>
+        </product>
       </position>
       <position id="201">
         <position_number>10</position_number>
@@ -70,11 +70,11 @@
         <last_calculated_price>1100.00</last_calculated_price>
         <last_calculated_tax>89.10</last_calculated_tax>
         <unit id="2"><description>Stunde</description><short_name>h</short_name></unit>
-        <product_type id="301">
+        <product id="301">
           <title>Beratung</title>
           <product_type_identifier>CONS-H</product_type_identifier>
           <tax_rate>8.1</tax_rate>
-        </product_type>
+        </product>
       </position>
     </items>
     <tax_summary>

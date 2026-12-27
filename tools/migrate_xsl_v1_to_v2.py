@@ -213,7 +213,7 @@ _add(
 # Rules 11/12 - lookups relative to a position (before the absolute rules).
 _add(
     r"""\.\./object\[@model=['"]crm\.product['"]\s+and\s+@pk=\$[a-zA-Z_0-9]+\]/field\[@name=['"]([a-z_0-9]+)['"]\]""",
-    r"""product_type/\1""",
+    r"""product/\1""",
     "product-lookup",
 )
 _add(
@@ -227,7 +227,7 @@ _add(
     "currency-relative",
 )
 # Variables that held the pk of the product / unit of a position.
-_add(r"""select="field\[@name=['"]product['"]\]\"""", 'select="product_type/@id"', "product-pk-variable")
+_add(r"""select="field\[@name=['"]product['"]\]\"""", 'select="product/@id"', "product-pk-variable")
 _add(r"""select="field\[@name=['"]unit['"]\]\"""", 'select="unit/@id"', "unit-pk-variable")
 
 # Rules 2/3 - sales document and document-kind fields.
