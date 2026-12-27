@@ -480,18 +480,18 @@
                                     </fo:table-cell>
                                     <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt"
                                                    padding="5.0pt">
-                                        <xsl:variable name="product_in_this_position" select="product_type/@id"/>
+                                        <xsl:variable name="product_in_this_position" select="product/@id"/>
                                         <fo:block text-align="start"
                                                   font-weight="bold"
                                                   font-size="8pt"
                                                   font-family="BitstreamVeraSans"
                                                   line-height="9pt">
                                             <xsl:value-of
-                                                    select="product_type/title"/>
+                                                    select="product/title"/>
                                         </fo:block>
                                         <xsl:choose>
                                             <xsl:when
-                                                    test="not(product_type/description) or string(product_type/description)=''">
+                                                    test="not(product/description) or string(product/description)=''">
                                                 <fo:block text-align="start"
                                                           font-size="7pt"
                                                           font-family="BitstreamVeraSans"
@@ -505,7 +505,7 @@
                                                           font-family="BitstreamVeraSans"
                                                           linefeed-treatment="preserve">
                                                     <xsl:value-of
-                                                            select="product_type/description"/>
+                                                            select="product/description"/>
                                                 </fo:block>
                                                 <fo:block text-align="start"
                                                           font-size="7pt"
