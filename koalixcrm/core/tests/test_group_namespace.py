@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 from asgiref.sync import async_to_sync
-from django.contrib.auth.models import Group, Permission, User
+from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import ValidationError
 from django.db.models import ProtectedError
 from django.urls import reverse
@@ -86,7 +86,7 @@ def test_other_groups_are_refused(workspace, unbound, pattern, write):
     with pytest.raises(ValidationError):
         write(grant)
 
-    assert not RoleInWorkspace.objects.exists()
+    assert not RoleInWorkspace.objects.filter(group=group).exists()
 
 
 def test_workspace_without_a_tenant_takes_no_oidc_group(unbound, tenant):
@@ -121,7 +121,7 @@ def test_group_with_a_role_keeps_a_fitting_name(workspace, unbound):
 
 
 def test_group_without_a_role_may_have_any_name():
-    group = Group.objects.create(name='catalog-data-editors')
+    group = Group.objects.create(name='data-editors')
     group.name = 'editors'
     group.save()
 
@@ -175,7 +175,7 @@ def test_admin_refuses_a_role_and_names_the_expected_group(admin_client, workspa
     )
 
     assert f'koalixcrm:{workspace.pk}:' in _refused(response, 'group')
-    assert not RoleInWorkspace.objects.exists()
+    assert not RoleInWorkspace.objects.filter(group=group).exists()
 
 
 def test_admin_refuses_to_rename_a_group_with_a_role(admin_client, workspace):
@@ -189,18 +189,19 @@ def test_admin_refuses_to_rename_a_group_with_a_role(admin_client, workspace):
 
     group.refresh_from_db()
     assert group.name == f'koalixcrm:{workspace.pk}:admin'
-    assert list(group.permissions.all()) == [permission]
+    # The posted permission is ignored: the roles decide.
+    assert permission not in group.permissions.all()
 
 
-def test_refused_rename_does_not_name_a_foreign_workspace(client, workspace):
+def test_refused_rename_does_not_name_a_foreign_workspace(workspace):
     group = Group.objects.create(name=f'koalixcrm:{workspace.pk}:admin')
     RoleInWorkspace.objects.create(group=group, workspace=workspace, role=Role.ADMIN)
-    staff = User.objects.create_user(username='staff', password='pw', is_staff=True)
-    staff.user_permissions.set(Permission.objects.filter(content_type__app_label='auth'))
-    client.force_login(staff)
 
-    message = _refused(client.post(reverse('admin:auth_group_change', args=[group.pk]), {'name': 'x'}), 'name')
+    group.name = 'x'
+    with pytest.raises(ValidationError) as error:
+        group.save()
 
+    message = ' '.join(error.value.messages)
     assert f'koalixcrm:{workspace.pk}:<name>' in message
     assert workspace.name not in message
 

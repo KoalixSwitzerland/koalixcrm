@@ -18,6 +18,17 @@ class CustomIndexDashboard(Dashboard):
     Custom index dashboard for www.
     """
 
+    @staticmethod
+    def _work_links(context):
+        links = [{'title': _('Set Timezone'),
+                  'url': '/koalixcrm/crm/reporting/set_timezone/',
+                  'external': False}]
+        if context['request'].user.has_perm('reporting.add_work'):
+            links.insert(0, {'title': _('Time Tracking'),
+                             'url': '/koalixcrm/crm/reporting/time_tracking/',
+                             'external': False})
+        return links
+
     def init_with_context(self, context):
         # Workspace switcher — always the first module so the active workspace
         # is immediately visible after login.  CR-8 §8.6.
@@ -152,12 +163,7 @@ class CustomIndexDashboard(Dashboard):
                     modules.LinkList(
                         _('Report Work And Expenses'),
                         column=1,
-                        children=[{'title': _('Time Tracking'),
-                                   'url': '/koalixcrm/crm/reporting/time_tracking/',
-                                   'external': False},
-                                  {'title': _('Set Timezone'),
-                                   'url': '/koalixcrm/crm/reporting/set_timezone/',
-                                   'external': False}]
+                        children=self._work_links(context),
                     )
 
             ]
@@ -213,8 +219,6 @@ class CustomIndexDashboard(Dashboard):
                     column=1,
                     css_classes=('collapse closed',),
                     models=('koalixcrm.stock.models.movement_reason_code.MovementReasonCode',
-                            'koalixcrm.stock.models.movement_reason_code_extension.'
-                            'MovementReasonCodeExtension',
                             'koalixcrm.stock.models.retention_policy.RetentionPolicy',),
                 ),
             ]

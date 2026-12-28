@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from django.apps import AppConfig
+from django.apps import AppConfig, apps
+from django.conf import settings
 
 
 class CoreConfig(AppConfig):
@@ -14,13 +15,45 @@ class CoreConfig(AppConfig):
     def ready(self) -> None:
         import koalixcrm.core.signals.group_namespace_signals  # noqa: F401
         import koalixcrm.core.signals.pdf_export_signals  # noqa: F401
+        import koalixcrm.core.signals.role_projection_signals  # noqa: F401
+        from koalixcrm.core import checks  # noqa: F401 – registers the system checks
         from koalixcrm.core.app_checks import register_peer_check
         register_peer_check(self)
 
+        _install_role_backend()
         _enforce_workspace_authorization()
+        _connect_role_projection(self)
 
         from koalixcrm.shared.delete_protection import answer_protected_delete_with_conflict
         answer_protected_delete_with_conflict()
+
+        if apps.is_installed('grappelli') and apps.is_installed('django.contrib.admin'):
+            from koalixcrm.core.admin.related_lookups import restrict_autocomplete_search
+            restrict_autocomplete_search()
+
+
+def _install_role_backend() -> None:
+    """Put the role check in front of the backends of the project.
+
+    A missing setting must not open rights, also under a server that runs no
+    system checks. The checks report it all the same.
+    """
+    from koalixcrm.core import checks
+    from koalixcrm.core.auth_backends import BACKEND
+
+    configured = list(settings.AUTHENTICATION_BACKENDS)
+    if configured[:1] == [BACKEND]:
+        return
+    settings.AUTHENTICATION_BACKENDS = [BACKEND, *(entry for entry in configured if entry != BACKEND)]
+    checks.backend_list_as_installed = settings.AUTHENTICATION_BACKENDS
+
+
+def _connect_role_projection(config: AppConfig) -> None:
+    from django.db.models.signals import post_migrate
+
+    from koalixcrm.core.signals.role_projection_signals import project_after_migrate
+
+    post_migrate.connect(project_after_migrate, dispatch_uid=f'{config.label}.role_projection')
 
 
 _workspace_permission_patched = False

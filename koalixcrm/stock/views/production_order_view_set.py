@@ -20,6 +20,13 @@ from koalixcrm.stock.services import production_order_workflow
 class ProductionOrderViewSet(CompletedProcessProtectionMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = ProductionOrderJSONSerializer
     queryset = ProductionOrder.objects.all()
+    action_permissions = {
+        'release': ['stock.change_productionorder'],
+        'start': ['stock.change_productionorder', 'stock.add_stockreservation'],
+        'pick_components': ['stock.change_productionorder', 'stock.add_stockmovement'],
+        'complete': ['stock.change_productionorder', 'stock.add_stockmovement', 'stock.change_stockreservation'],
+        'cancel': ['stock.change_productionorder', 'stock.change_stockreservation'],
+    }
 
     @action(detail=True, methods=['post'])
     def release(self, request, pk=None):

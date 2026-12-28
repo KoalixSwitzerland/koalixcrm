@@ -38,6 +38,7 @@ from koalixcrm.core.managers.workspace_aware import (
     activate_no_workspace,
     activate_workspace,
     deactivate_workspace,
+    request_context,
 )
 
 if TYPE_CHECKING:
@@ -67,7 +68,8 @@ class WorkspaceContextMiddleware:
                 and not request.user.is_superuser:
             activate_no_workspace()
         try:
-            return self.get_response(request)
+            with request_context():
+                return self.get_response(request)
         finally:
             # Unconditional: ``process_view`` may have activated a workspace
             # (from the URL) that ``__call__`` never saw.

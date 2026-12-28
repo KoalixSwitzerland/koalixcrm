@@ -7,6 +7,7 @@ from rest_framework import status as http_status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from koalixcrm.core.report_access import report_permissions
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 
@@ -19,6 +20,7 @@ from ..serializers.project_serializer import ProjectJSONSerializer
 class ProjectViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
     queryset = Project.objects.all()
     serializer_class = ProjectJSONSerializer
+    action_permissions = {'report_data': [lambda view: report_permissions(view.queryset.model)]}
 
     @action(detail=True, methods=['get'], url_path='report-data')
     def report_data(self, request: Any, pk: Any = None, **kwargs: Any) -> Response:

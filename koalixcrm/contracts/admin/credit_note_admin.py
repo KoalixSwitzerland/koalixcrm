@@ -8,6 +8,7 @@ from django.utils.translation import gettext as _
 
 from koalixcrm.contracts.admin.commercial_document_admin import OptionCommercialDocument
 from koalixcrm.contracts.models.credit_note import CreditNote
+from koalixcrm.core.admin.action_permissions import requires
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -26,6 +27,7 @@ class OptionCreditNote(OptionCommercialDocument):
         (_("Credit Note specific"), {"fields": ("corrects_invoice", "status", "issue_date", "reason")}),
     )
 
+    @requires('accounting.add_booking')
     def register_credit_note_in_accounting(self, request: HttpRequest, queryset: QuerySet[CreditNote]) -> None:
         from koalixcrm.core.exceptions import (
             IncompleteInvoice,

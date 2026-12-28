@@ -16,14 +16,17 @@ import koalixcrm.contracts.models.purchase_order
 import koalixcrm.contracts.models.quotation
 import koalixcrm.contracts.models.sales_order
 from koalixcrm.contracts.admin.credit_note_admin import InlineCreditNote
+from koalixcrm.contracts.admin.document_access_mixins import ParentRightInline
 from koalixcrm.contracts.admin.invoice_admin import InlineInvoice
 from koalixcrm.contracts.admin.quotation_admin import InlineQuotation
+from koalixcrm.contracts.document_access import restrict_to_documents
 from koalixcrm.contracts.models.commercial_document_media import CommercialDocumentS3Media
 from koalixcrm.contracts.models.contract import (
     ContractAddressAssignment,
     ContractEmailAssignment,
     ContractPhoneAssignment,
 )
+from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.admin.s3_media_download import download_link_html
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.plugin import *
@@ -36,7 +39,7 @@ if TYPE_CHECKING:
     from koalixcrm.contracts.models.contract import Contract
 
 
-class ContractPostalAddress(admin.StackedInline):
+class ContractPostalAddress(ParentRightInline, admin.StackedInline):
     model = ContractAddressAssignment
     extra = 1
     classes = ['collapse']
@@ -53,7 +56,7 @@ class ContractPostalAddress(admin.StackedInline):
     allow_add = True
 
 
-class ContractPhoneAddress(admin.TabularInline):
+class ContractPhoneAddress(ParentRightInline, admin.TabularInline):
     model = ContractPhoneAssignment
     extra = 1
     classes = ['collapse']
@@ -66,7 +69,7 @@ class ContractPhoneAddress(admin.TabularInline):
     allow_add = True
 
 
-class ContractEmailAddress(admin.TabularInline):
+class ContractEmailAddress(ParentRightInline, admin.TabularInline):
     model = ContractEmailAssignment
     extra = 1
     classes = ['collapse']
@@ -116,6 +119,12 @@ class OptionContract(WorkspaceScopedModelAdmin, admin.ModelAdmin):
         }),
     )
 
+    def get_object(self, request: HttpRequest, object_id: str, from_field: str | None = None) -> Contract | None:
+        obj = super().get_object(request, object_id, from_field)
+        if obj is not None:
+            obj.viewer = request.user
+        return obj
+
     @admin.display(description=_('Generated PDFs'))
     def generated_documents(self, obj: Contract | None) -> SafeString:
         """Every PDF generated for this contract's commercial documents.
@@ -124,7 +133,9 @@ class OptionContract(WorkspaceScopedModelAdmin, admin.ModelAdmin):
         CommercialDocument — so this cannot be an admin inline. Rendering the
         aggregate here keeps the downloads one click from the contract.
         """
-        if obj is None or obj.pk is None:
+        # Without the user from ``get_object`` nothing is listed.
+        viewer = getattr(obj, 'viewer', None)
+        if viewer is None:
             return format_html('—')
 
         media = (
@@ -133,6 +144,7 @@ class OptionContract(WorkspaceScopedModelAdmin, admin.ModelAdmin):
             .select_related('commercial_document')
             .order_by('-created_at')
         )
+        media = restrict_to_documents(media, viewer, 'view', 'commercial_document__')
         rows = [
             format_html(
                 '<li>{} #{} — {}</li>',
@@ -154,6 +166,7 @@ class OptionContract(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     pluginProcessor = PluginProcessor()
     inlines.extend(pluginProcessor.getPluginAdditions("contractInlines"))
 
+    @requires('contract_object_management.add_quotation')
     def create_quotation(self, request: HttpRequest, queryset: QuerySet[Contract]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -166,6 +179,7 @@ class OptionContract(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     create_quotation.short_description = _("Create Quotation")
 
+    @requires('contract_object_management.add_invoice')
     def create_invoice(self, request: HttpRequest, queryset: QuerySet[Contract]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -178,6 +192,7 @@ class OptionContract(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     create_invoice.short_description = _("Create Invoice")
 
+    @requires('contract_object_management.add_salesorder')
     def create_sales_order(self, request: HttpRequest, queryset: QuerySet[Contract]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -190,6 +205,7 @@ class OptionContract(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     create_sales_order.short_description = _("Create Sales Order")
 
+    @requires('contract_object_management.add_despatchadvice')
     def create_despatch_advice(self, request: HttpRequest, queryset: QuerySet[Contract]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -202,6 +218,7 @@ class OptionContract(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     create_despatch_advice.short_description = _("Create Despatch Advice")
 
+    @requires('contract_object_management.add_paymentreminder')
     def create_payment_reminder(self, request: HttpRequest, queryset: QuerySet[Contract]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -214,6 +231,7 @@ class OptionContract(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     create_payment_reminder.short_description = _("Create Payment Reminder")
 
+    @requires('contract_object_management.add_purchaseorder')
     def create_purchase_order(self, request: HttpRequest, queryset: QuerySet[Contract]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -234,6 +252,7 @@ class OptionContract(WorkspaceScopedModelAdmin, admin.ModelAdmin):
             obj.staff = request.user
         obj.save()
 
+    @requires('contract_object_management.add_creditnote')
     def create_credit_note(self, request: HttpRequest, queryset: QuerySet[Contract]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:

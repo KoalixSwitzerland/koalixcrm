@@ -2,13 +2,13 @@
 """
 Access-control helper functions for the CR-8 workspace-level grant substrate.
 
-CR-8 §8.5 — effective_roles(), permissions_for_role(), user_workspaces().
+CR-8 §8.5 — effective_roles(), user_workspaces().
 REQ-0028 — roles_in_workspace() and is_unrestricted_actor(): the canonical
 resolution point for a caller-supplied ``workspace_id`` and the single
 predicate for actors exempt from the role check.
 
 Object-level grants (visible_object_ids / RoleOnObject) are deferred to CR-10.
-Role-narrowed model permissions (org ADR-0013 layer 2) are koalixcrm#429.
+Model permissions per role are in ``koalixcrm.core.role_policy``.
 """
 
 from __future__ import annotations
@@ -20,20 +20,12 @@ if TYPE_CHECKING:
     from django.db.models import QuerySet
 
 
-def _is_m2m_microservice_account(user: AbstractBaseUser) -> bool:
+def is_service_account(user: AbstractBaseUser) -> bool:
     """Identify the non-interactive service account via ``core.ServiceAccountGrant``.
 
     A plain FK-existence lookup, independent of group membership and of any
-    group *name* (koalixcrm#432). The previous implementation compared against
-    ``settings.M2M_MICROSERVICE_GROUP_NAME`` and defended that on the grounds
-    that the group is "administered by hand in each environment, never created
-    by code" — a premise that does not hold here, because
-    ``koalixcrm/auth/oidc_backend.py`` creates groups from IdP claim values.
-    A group happening (or being made) to share that name now grants nothing by
-    itself.
-
-    ``M2M_MICROSERVICE_GROUP_NAME`` may still carry Django model permissions
-    for the permission-based modules; it just no longer answers this question.
+    group name: groups are partly created from the claims of an identity
+    provider.
 
     Deliberately *not* keyed on ``is_superuser`` (the service account carries
     ``is_superuser = False``) and deliberately not keyed on the M2M
@@ -64,15 +56,16 @@ def is_unrestricted_actor(user: AbstractBaseUser | None) -> bool:
     if user is None or not getattr(user, 'is_authenticated', False):
         return False
 
-    return bool(user.is_superuser) or _is_m2m_microservice_account(user)
+    return bool(user.is_superuser) or is_service_account(user)
 
 
 def roles_in_workspace(user: AbstractBaseUser | None, workspace_id: Any) -> set[str]:
     """Return the set of Role codes this user holds in the workspace ``workspace_id``.
 
-    The single canonical resolution point for a URL-supplied workspace id
-    (REQ-0028 AC-5): no viewset and no module-local helper queries
-    ``RoleInWorkspace`` on its own.
+    The resolution point for a workspace id from a URL: viewsets and module-local
+    helpers ask here instead of querying ``RoleInWorkspace``. The role backend
+    (``koalixcrm.core.auth_backends``) reads the role rows itself on purpose: it
+    works on the active workspace, and knows the granted roles only.
 
     An empty set means "no access". It is returned for an unauthenticated
     caller, for a missing/unparseable ``workspace_id``, and — for *every*
@@ -112,7 +105,7 @@ def roles_in_workspace(user: AbstractBaseUser | None, workspace_id: Any) -> set[
         with all_workspaces():
             # Ordered for one query on the two paths that get served: a
             # superuser costs the existence check, a role holder costs the
-            # join. The group lookup behind `_is_m2m_microservice_account` is
+            # join. The group lookup behind `is_service_account` is
             # reached only by callers who hold no role here — who are, except
             # for the service account itself, on their way to a 403 anyway.
             if user.is_superuser:
@@ -128,7 +121,7 @@ def roles_in_workspace(user: AbstractBaseUser | None, workspace_id: Any) -> set[
             if roles:
                 return roles
 
-            if _is_m2m_microservice_account(user):
+            if is_service_account(user):
                 return set(Role.values) if _in_active_workspace() else set()
 
             return set()
@@ -180,33 +173,3 @@ def user_workspaces(user: AbstractBaseUser | None) -> QuerySet:
         is_active=True,
         group_role_assignments__group__in=user.groups.all(),
     ).distinct()
-
-
-def permissions_for_role(role: str) -> set[str]:
-    """Map a Role value to the set of Django per-model permission codes.
-
-    Returns a subset of {'add', 'change', 'delete', 'view'}.
-
-    Mapping (CR §9.8):
-      ADMIN           → add + change + delete + view
-      EDITOR          → add + change + view
-      VIEWER          → view
-      COMMENTER       → view  (commenting is app-specific; map to view here)
-      EMPLOYEE        → view  (workflow participant; per-app code can layer in object-level perms)
-      LINE_MANAGER    → add + change + view  (people-management edits, no destructive ops)
-      PROJECT_MANAGER → add + change + view  (project-lead edits, no destructive ops)
-
-    CR-8 §8.2, §9.8.
-    """
-    from koalixcrm.core.models.access import Role
-
-    _map = {
-        Role.ADMIN:           {'add', 'change', 'delete', 'view'},
-        Role.EDITOR:          {'add', 'change', 'view'},
-        Role.VIEWER:          {'view'},
-        Role.COMMENTER:       {'view'},
-        Role.EMPLOYEE:        {'view'},
-        Role.LINE_MANAGER:    {'add', 'change', 'view'},
-        Role.PROJECT_MANAGER: {'add', 'change', 'view'},
-    }
-    return _map.get(role, set())

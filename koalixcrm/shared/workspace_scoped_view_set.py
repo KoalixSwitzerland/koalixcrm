@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING
 from django.db.models import Q
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from koalixcrm.core.own_rows import action_of_method, names_another_user, restrict_to_own
 from koalixcrm.shared.workspace_guard import (
     FOREIGN_REFERENCE_MESSAGE,
     foreign_references,
@@ -69,7 +70,8 @@ class WorkspaceScopedViewSetMixin:
         active = self._resolve_workspace()
         if active is None:
             return qs.none()
-        return qs.filter(self._visible_in(active))
+        action = action_of_method(self.request.method)
+        return restrict_to_own(qs.filter(self._visible_in(active)), self.request.user, action)
 
     def _visible_in(self, workspace: Workspace) -> Q:
         return Q(**{self.workspace_lookup: workspace})
@@ -91,6 +93,9 @@ class WorkspaceScopedViewSetMixin:
             serializer.Meta.model, serializer.validated_data, active, serializer.instance)
         if bad:
             raise ValidationError({name: [FOREIGN_REFERENCE_MESSAGE] for name in bad})
+        action = 'add' if serializer.instance is None else 'change'
+        if names_another_user(self.request.user, serializer.Meta.model, serializer.validated_data, action):
+            raise PermissionDenied('Your role allows only rows of your own.')
         serializer.save(**self._server_values(serializer, active))
 
     def _server_values(self, serializer: BaseSerializer, workspace: Workspace) -> dict:

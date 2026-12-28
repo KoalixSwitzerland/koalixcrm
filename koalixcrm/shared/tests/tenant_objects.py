@@ -15,8 +15,10 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterator
 
+import pytest
 from django.contrib.auth.models import Group, Permission, User
 from django.contrib.contenttypes.models import ContentType
+from django.test import Client
 from django.urls import URLResolver, get_resolver
 from rest_framework.test import APIClient
 
@@ -48,9 +50,12 @@ from koalixcrm.contracts.tests.factories.payment_reminder_factory import Standar
 from koalixcrm.contracts.tests.factories.purchase_order_factory import StandardPurchaseOrderFactory
 from koalixcrm.contracts.tests.factories.quotation_factory import StandardQuotationFactory
 from koalixcrm.contracts.tests.factories.sales_order_factory import StandardSalesOrderFactory
+from koalixcrm.core import auth_backends
 from koalixcrm.core.models.access import Role, RoleInWorkspace
 from koalixcrm.core.models.pdf_export_process import PDFExportProcess
 from koalixcrm.core.models.workspace import Workspace
+from koalixcrm.core.role_policy import SYSTEM, koalixcrm_app_labels
+from koalixcrm.core.role_projection import project_groups
 from koalixcrm.core.tests.factories.unit_factory import StandardUnitFactory
 from koalixcrm.djangoUserExtension.models import (
     BalanceSheetTemplate,
@@ -148,11 +153,32 @@ def make_workspace(name: str) -> Workspace:
     return Workspace.objects.create(name=name, is_active=True)
 
 
+def grant_all_role_rights(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let every role cover every model permission of koalixcrm.
+
+    For tests of something else than the rights of the roles, together with
+    :func:`make_member`: a refusal can then only come from what is tested,
+    never from a right that the role does not have. The role backend stays in
+    place, so a request without a workspace is still refused.
+    """
+    real = auth_backends.permissions_for_role
+
+    def everything(role: str) -> frozenset[str]:
+        if role == SYSTEM:
+            return real(role)
+        return frozenset(
+            f'{app_label}.{codename}' for app_label, codename in Permission.objects.filter(
+                content_type__app_label__in=koalixcrm_app_labels(),
+            ).values_list('content_type__app_label', 'codename'))
+
+    monkeypatch.setattr(auth_backends, 'permissions_for_role', everything)
+
+
 def make_member(*workspaces: Workspace, username: str = 'member', **user_fields: Any) -> User:
     """A non-superuser holding every model permission and a role in ``workspaces``.
 
-    With every model permission granted, a refusal can only come from the
-    separation of workspaces, never from a missing right.
+    A test module using this needs the fixture ``all_role_rights``,, or the
+    role narrows the permissions.
     """
     user = User.objects.create_user(username=username, password='pw', **user_fields)
     user.user_permissions.set(Permission.objects.all())
@@ -161,6 +187,25 @@ def make_member(*workspaces: Workspace, username: str = 'member', **user_fields:
         user.groups.add(group)
         RoleInWorkspace.objects.create(group=group, workspace=workspace, role=Role.ADMIN)
     return user
+
+
+def role_user(workspace: Workspace, *roles: str, username: str | None = None) -> User:
+    """A staff user with the rights of ``roles`` in ``workspace`` and no others."""
+    username = username or 'user-' + '-'.join(roles)
+    user = User.objects.create_user(username=username, password='pw', is_staff=True)
+    for role in roles:
+        group = Group.objects.create(name=f'koalixcrm:{workspace.pk}:{username}-{role}')
+        user.groups.add(group)
+        RoleInWorkspace.objects.create(group=group, workspace=workspace, role=role)
+        project_groups([group.pk])
+    return user
+
+
+def admin_client(user: User) -> Client:
+    """A client logged into the admin."""
+    client = Client()
+    client.force_login(user)
+    return client
 
 
 def api_client(user: User) -> APIClient:
@@ -588,13 +633,13 @@ for _name, _factory in _DOCUMENT_FACTORIES.items():
 
 @_builder('CommercialDocumentPosition')
 def _position(t: Tenant) -> Any:
-    return t.make(StandardCommercialDocumentPositionFactory, commercial_document=t['CommercialDocument'],
+    return t.make(StandardCommercialDocumentPositionFactory, commercial_document=t['Quotation'],
                   product_type=t['Product'])
 
 
 @_builder('CommercialDocumentS3Media')
 def _document_media(t: Tenant) -> Any:
-    return t.create(CommercialDocumentS3Media, commercial_document=t['CommercialDocument'],
+    return t.create(CommercialDocumentS3Media, commercial_document=t['Quotation'],
                     s3_url=f's3://bucket/{t.tag}.pdf')
 
 
@@ -715,14 +760,6 @@ for _model in (
         WorkReportTemplate):
     _BUILDERS[_model.__name__] = lambda t, model=_model: t.create(
         model, title=f'{model.__name__} {t.tag}', xsl_file='x.xsl', fop_config_file='x.xml', logo='x.jpg')
-
-
-@_builder('MovementReasonCodeExtension')
-def _reason_extension(t: Tenant) -> Any:
-    from koalixcrm.stock.models.movement_reason_code_extension import MovementReasonCodeExtension
-
-    return t.create(MovementReasonCodeExtension, code=f'EXT-{t.tag}', label_de='Grund', label_en='Reason',
-                    applies_to_business_steps=[])
 
 
 @_builder('UserAddressAssignment')

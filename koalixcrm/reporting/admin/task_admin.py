@@ -12,10 +12,11 @@ from koalixcrm.reporting.admin.agreement_admin import AgreementInlineAdminView
 from koalixcrm.reporting.admin.estimation_admin import EstimationInlineAdminView
 from koalixcrm.reporting.admin.generic_task_link_admin import InlineGenericTaskLink
 from koalixcrm.reporting.admin.work_admin import WorkInlineAdminView
+from koalixcrm.reporting.costs import HidesCostsAdmin
 from koalixcrm.reporting.models.task import Task
 
 
-class TaskAdminView(WorkspaceScopedModelAdmin, admin.ModelAdmin):
+class TaskAdminView(HidesCostsAdmin, WorkspaceScopedModelAdmin, admin.ModelAdmin):
     list_display = ('link_to_task',
                     'planned_start',
                     'planned_end',
@@ -47,7 +48,7 @@ class TaskAdminView(WorkspaceScopedModelAdmin, admin.ModelAdmin):
                WorkInlineAdminView]
 
 
-class TaskInlineAdminView(admin.TabularInline):
+class TaskInlineAdminView(HidesCostsAdmin, admin.TabularInline):
     model = Task
     readonly_fields = ('link_to_task',
                        'last_status_change',
@@ -76,9 +77,6 @@ class TaskInlineAdminView(admin.TabularInline):
         }),
     )
     extra = 1
-
-    def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:
-        return True
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False

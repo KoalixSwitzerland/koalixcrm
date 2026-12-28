@@ -24,6 +24,12 @@ from koalixcrm.stock.services import goods_receipt_workflow
 class GoodsReceiptViewSet(CompletedProcessProtectionMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = GoodsReceiptJSONSerializer
     queryset = GoodsReceipt.objects.all()
+    action_permissions = {
+        'start': ['stock.change_goodsreceipt'],
+        'complete': ['stock.change_goodsreceipt', 'stock.add_stockmovement'],
+        'cancel': ['stock.change_goodsreceipt'],
+        'ingest': ['stock.add_goodsreceipt', 'stock.add_goodsreceiptline'],
+    }
 
     def _server_values(self, serializer, workspace):
         values = super()._server_values(serializer, workspace)

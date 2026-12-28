@@ -37,15 +37,35 @@ class WorkspaceMembershipPermission(permissions.BasePermission):
         # `roles_in_workspace` already covers superusers and the service
         # account, and already fails closed on a missing or inactive
         # workspace, so neither needs a special case here.
-        from koalixcrm.core.access import roles_in_workspace
+        from koalixcrm.core.access import is_unrestricted_actor, roles_in_workspace
+        from koalixcrm.core.managers.workspace_aware import get_active_workspace
 
-        return bool(roles_in_workspace(request.user, workspace_id))
+        if not roles_in_workspace(request.user, workspace_id):
+            return False
+
+        # The model permissions are checked against the active workspace, so it
+        # has to be the one of the URL. Without the middleware there is none.
+        active = get_active_workspace()
+        if active is not None and str(active.pk) == str(workspace_id):
+            return True
+        return is_unrestricted_actor(request.user)
+
+
+#: The actions of a view set whose rights the HTTP method tells.
+_STANDARD_ACTIONS = frozenset(
+    {'list', 'retrieve', 'create', 'update', 'partial_update', 'destroy', 'metadata'})
 
 
 class ModelPermissionsWithListView(permissions.DjangoModelPermissions):
     """
     Extends DjangoModelPermissions to also check for the 'view' permission
     on GET requests (list and detail views).
+
+    A view set names in ``action_permissions`` what an action of its own needs:
+    action name to permissions, all of which the user has to hold. A callable is
+    given the view and returns permissions. They replace the ones the HTTP
+    method stands for, and an action that writes without being named there is
+    left to superusers.
     """
 
     perms_map = {
@@ -57,6 +77,18 @@ class ModelPermissionsWithListView(permissions.DjangoModelPermissions):
         'PATCH': ['%(app_label)s.change_%(model_name)s'],
         'DELETE': ['%(app_label)s.delete_%(model_name)s'],
     }
+
+    def has_permission(self, request, view) -> bool:
+        action = getattr(view, 'action', None)
+        declared = getattr(view, 'action_permissions', {}).get(action)
+        if declared is None:
+            if action and action not in _STANDARD_ACTIONS and request.method not in permissions.SAFE_METHODS:
+                return bool(request.user and request.user.is_superuser)
+            return super().has_permission(request, view)
+        required: list[str] = []
+        for entry in declared:
+            required.extend(entry(view) if callable(entry) else [entry])
+        return bool(request.user and request.user.is_authenticated) and request.user.has_perms(required)
 
 
 class ReadModelPermissions(permissions.DjangoModelPermissions):

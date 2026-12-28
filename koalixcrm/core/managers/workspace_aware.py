@@ -27,6 +27,8 @@ _active_workspace: ContextVar['Workspace | None'] = ContextVar(
 #: In force for a caller without any workspace: only shared rows are visible.
 _NO_WORKSPACE = object()
 
+_in_request: ContextVar[bool] = ContextVar('_in_request', default=False)
+
 
 class WorkspaceContextMissing(Exception):
     """Raised by WorkspaceAwareManager when raise_on_missing_context=True and no workspace is active."""
@@ -47,6 +49,23 @@ def deactivate_workspace() -> None:
 def get_active_workspace() -> 'Workspace | None':
     active = _active_workspace.get()
     return None if active is _NO_WORKSPACE else active
+
+
+def has_workspace_context() -> bool:
+    """False where nothing decides about a workspace, as in a command or a task.
+
+    A request without a workspace has a context: there is none to act in.
+    """
+    return _in_request.get() or _active_workspace.get() is not None
+
+
+@contextmanager
+def request_context() -> Iterator[None]:
+    token = _in_request.set(True)
+    try:
+        yield
+    finally:
+        _in_request.reset(token)
 
 
 @contextmanager

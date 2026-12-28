@@ -3,12 +3,17 @@ from __future__ import annotations
 
 from django.contrib import admin
 
+from koalixcrm.contracts.admin.document_access_mixins import (
+    DocumentRowAdminMixin,
+    ParentRightInline,
+)
 from koalixcrm.contracts.models.commercial_document_media import CommercialDocumentS3Media
 from koalixcrm.core.admin.s3_media_download import S3MediaDownloadMixin
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 
 
 class CommercialDocumentS3MediaAdmin(
+    DocumentRowAdminMixin,
     S3MediaDownloadMixin,
     WorkspaceScopedModelAdmin,
     admin.ModelAdmin,
@@ -35,7 +40,7 @@ class CommercialDocumentS3MediaAdmin(
     list_per_page = 20
 
 
-class CommercialDocumentS3MediaInline(S3MediaDownloadMixin, admin.TabularInline):
+class CommercialDocumentS3MediaInline(ParentRightInline, S3MediaDownloadMixin, admin.TabularInline):
     """Read-only inline listing the PDFs generated for a commercial document.
 
     Shown on Invoice / Quotation / SalesOrder / … change pages. Rows are

@@ -6,7 +6,6 @@ from koalixcrm.stock.models.serial_unit import SerialUnit  # noqa: F401
 from koalixcrm.stock.models.on_hand_record import OnHandRecord  # noqa: F401
 from koalixcrm.stock.models.retention_policy import RetentionPolicy  # noqa: F401
 from koalixcrm.stock.models.movement_reason_code import MovementReasonCode  # noqa: F401
-from koalixcrm.stock.models.movement_reason_code_extension import MovementReasonCodeExtension  # noqa: F401
 from koalixcrm.stock.models.stock_movement import StockMovement  # noqa: F401
 from koalixcrm.stock.models.stock_balance import StockBalance  # noqa: F401
 from koalixcrm.stock.models.stock_reservation import StockReservation  # noqa: F401

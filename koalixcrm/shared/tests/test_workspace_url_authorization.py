@@ -23,6 +23,7 @@ from koalixcrm.core.models.workspace import Workspace
 from koalixcrm.shared.tests.tenant_objects import (
     GLOBAL_MODELS,
     UNCONFINED_MODELS,
+    Tenant,
     has_builder,
     reaches_workspace,
     workspace_routes,
@@ -46,8 +47,8 @@ def workspace_b(db) -> Workspace:
     return Workspace.objects.create(name='Workspace B', is_active=True)
 
 
-def _grant_all_contract_model_permissions(group: Group) -> None:
-    """Give the group every org-wide `contracts.*_contract` right.
+def _grant_all_contract_model_permissions(user: User) -> None:
+    """Give the user every org-wide `contracts.*_contract` right.
 
     The point of the negative tests is that org-wide model rights are *not*
     enough: the caller below is fully entitled to touch contracts and is still
@@ -61,14 +62,14 @@ def _grant_all_contract_model_permissions(group: Group) -> None:
         ),
     )
     assert permissions.count() == 4, 'contract model permissions missing from the test DB'
-    group.permissions.add(*permissions)
+    user.user_permissions.add(*permissions)
 
 
 @pytest.fixture
 def member_of_a(db, workspace_a) -> User:
     user = User.objects.create_user(username='member_a', password='pw')
     group = Group.objects.create(name=f'koalixcrm:{workspace_a.pk}:admin')
-    _grant_all_contract_model_permissions(group)
+    _grant_all_contract_model_permissions(user)
     user.groups.add(group)
     RoleInWorkspace.objects.create(group=group, workspace=workspace_a, role=Role.ADMIN)
     return user
@@ -79,7 +80,7 @@ def member_of_a_and_b(db, workspace_a, workspace_b) -> User:
     user = User.objects.create_user(username='member_ab', password='pw')
     for workspace in (workspace_a, workspace_b):
         group = Group.objects.create(name=f'koalixcrm:{workspace.pk}:member_ab')
-        _grant_all_contract_model_permissions(group)
+        _grant_all_contract_model_permissions(user)
         user.groups.add(group)
         RoleInWorkspace.objects.create(group=group, workspace=workspace, role=Role.ADMIN)
     return user
@@ -89,18 +90,13 @@ def member_of_a_and_b(db, workspace_a, workspace_b) -> User:
 def service_account(db, settings) -> User:
     """The non-interactive M2M account: a ServiceAccountGrant row, no role rows.
 
-    koalixcrm#432: the grant row is what confers unrestricted-actor status.
-    The group is still here, but only as a carrier of Django *model*
-    permissions — which is exactly the split the issue asks for.
+    koalixcrm#432: the grant row is what confers unrestricted-actor status, and
+    its model permissions come from ``SYSTEM``, not from any group.
     """
     from koalixcrm.core.models.service_account_grant import ServiceAccountGrant
 
-    settings.M2M_MICROSERVICE_GROUP_NAME = 'koalixcrm-microservices'
     user = User.objects.create_user(username='svc-worker', password='pw')
     assert user.is_superuser is False
-    group = Group.objects.create(name='koalixcrm-microservices')
-    _grant_all_contract_model_permissions(group)
-    user.groups.add(group)
     ServiceAccountGrant.objects.create(user=user)
     return user
 
@@ -157,16 +153,15 @@ class TestRolesInWorkspace:
         ).exists()
         assert roles_in_workspace(service_account, workspace_a.pk) == set(Role.values)
 
-    def test_group_membership_alone_confers_nothing(self, workspace_a, settings):
-        """koalixcrm#432: the settings-named group no longer answers the question.
+    def test_group_membership_alone_confers_nothing(self, workspace_a):
+        """koalixcrm#432: no group name answers the question.
 
-        A user in a group whose name equals ``M2M_MICROSERVICE_GROUP_NAME``,
+        A user in a group with the name such a group once had,
         but with no ``ServiceAccountGrant`` row, is an ordinary user — which
         is what closes the composition in koalixcrm#430, where an IdP claim
         could put someone in exactly that group.
         """
         from koalixcrm.core.access import is_unrestricted_actor, roles_in_workspace
-        settings.M2M_MICROSERVICE_GROUP_NAME = 'koalixcrm-microservices'
         impostor = User.objects.create_user(username='impostor', password='pw')
         group = Group.objects.create(name='koalixcrm-microservices')
         impostor.groups.add(group)
@@ -187,10 +182,9 @@ class TestRolesInWorkspace:
         assert is_unrestricted_actor(service_account) is False
         assert roles_in_workspace(service_account, workspace_a.pk) == set()
 
-    def test_non_member_gains_nothing_from_the_branch(self, member_of_a, workspace_b, settings):
+    def test_non_member_gains_nothing_from_the_branch(self, member_of_a, workspace_b):
         """AC-8: a user without a grant is still refused workspace B."""
         from koalixcrm.core.access import roles_in_workspace
-        settings.M2M_MICROSERVICE_GROUP_NAME = 'koalixcrm-microservices'
         Group.objects.create(name='koalixcrm-microservices')
         assert roles_in_workspace(member_of_a, workspace_b.pk) == set()
 
@@ -374,15 +368,16 @@ class TestUnrestrictedActorsAreStillFiltered:
     def test_service_account_list_is_confined_to_the_url_workspace(
         self, service_account, workspace_a, workspace_b
     ):
-        contract_a = StandardContractFactory(workspace=workspace_a)
-        StandardContractFactory(workspace=workspace_b)
+        # Invoices are among the rows the service account may read.
+        invoice_a = Tenant(workspace_a, 'a')['Invoice']
+        Tenant(workspace_b, 'b')['Invoice']
 
         response = _client(service_account).get(
-            CONTRACTS_URL.format(workspace_id=workspace_a.pk)
+            f'/koalixcrm_contracts/api/v1/{workspace_a.pk}/invoices/'
         )
 
         assert response.status_code == 200
-        assert {row['id'] for row in response.json()['results']} == {contract_a.pk}
+        assert {row['id'] for row in response.json()['results']} == {invoice_a.pk}
 
 
 @pytest.mark.django_db

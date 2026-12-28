@@ -31,7 +31,6 @@ VARIABLES = [
     "CELERY_WORKER_M2M_CLIENT_SECRET",
     "OIDC_ISSUER",
     "OIDC_ACCEPTED_AUDIENCES",
-    "M2M_MICROSERVICE_GROUP_NAME",
     "SITE_URL",
 ]
 
@@ -157,7 +156,6 @@ def test_service_settings_read_their_variables(load):
         "CELERY_WORKER_M2M_CLIENT_SECRET": "s2",
         "OIDC_ISSUER": "i3",
         "OIDC_ACCEPTED_AUDIENCES": "a, b",
-        "M2M_MICROSERVICE_GROUP_NAME": "grp",
         "SITE_URL": "https://crm.example",
     }
     s = load(SECRET_KEY="k", **env)
@@ -175,7 +173,7 @@ def test_service_settings_read_their_variables(load):
         "s2",
     )
     assert s.OIDC_ISSUER == "i3" and s.OIDC_ACCEPTED_AUDIENCES == ["a", "b"]
-    assert s.M2M_MICROSERVICE_GROUP_NAME == "grp" and s.SITE_URL == "https://crm.example"
+    assert s.SITE_URL == "https://crm.example"
 
 
 def test_wsgi_and_entrypoint_name_the_same_importable_module():

@@ -21,6 +21,8 @@ from koalixcrm.stock.models.stock_movement import StockMovement
 from koalixcrm.stock.services.movement_posting import post_inventory_count, post_movement, rebuild_from_log
 from koalixcrm.stock.tests.factories.location_factory import StandardLocationFactory
 
+pytestmark = pytest.mark.usefixtures('all_role_rights')
+
 
 class MovementPostingTest(TestCase):
     def setUp(self):

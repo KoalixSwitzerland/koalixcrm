@@ -92,7 +92,7 @@ Reporting
                 <th>{{form.datetime_start.label}}<br/>{{form.datetime_stop.label}}</th>
                 <th>{{form.worked_hours.label}}</th>
                 <th>{{form.description.label}}</th>
-                <th>{{form.DELETE.label}}</th>
+                <th>{% if perms.reporting.delete_work %}{{form.DELETE.label}}{% endif %}</th>
             </tr>
             {% endif %}
             {% if form.non_field_errors %}
@@ -124,8 +124,10 @@ Reporting
                     {{ form.description.errors }}
                 </td>
                 <td>
+                    {% if perms.reporting.delete_work %}
                     {{ form.DELETE }}
                     {{ form.DELETE.errors }}
+                    {% endif %}
                 </td>
 
                 {% for field in form.hidden_fields %}

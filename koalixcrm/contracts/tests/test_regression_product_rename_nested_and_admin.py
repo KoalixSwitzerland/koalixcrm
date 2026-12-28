@@ -41,6 +41,8 @@ from koalixcrm.products.tests.factories.product_type_factory import StandardProd
 from koalixcrm.products.tests.factories.product_variant_factory import StandardProductVariantFactory
 from koalixcrm.shared.tests.tenant_objects import make_member
 
+pytestmark = pytest.mark.usefixtures('all_role_rights')
+
 
 @pytest.fixture
 def product(db):

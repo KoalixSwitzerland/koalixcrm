@@ -9,8 +9,10 @@ from django.forms import ModelForm
 from django.http import HttpRequest
 from django.utils.translation import gettext as _
 
+from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.core.pdf_export_messages import pdf_export_queued_message
+from koalixcrm.core.report_access import report_permissions
 from koalixcrm.reporting.admin.work_admin import WorkInlineAdminView
 from koalixcrm.reporting.models.reporting_period import (
     ReportingPeriod,
@@ -51,6 +53,7 @@ class ReportingPeriodAdmin(WorkspaceScopedModelAdmin, admin.ModelAdmin):
             obj.staff = request.user
         super().save_model(request, obj, form, change)
 
+    @requires(lambda admin_: report_permissions(admin_.model))
     def create_report_pdf(self, request: HttpRequest, queryset: QuerySet[Any]) -> None:
         """Enqueue an async PDFExportProcess per selected reporting period.
         The Java worker fetches ``/reporting-periods/<id>/report-data/``

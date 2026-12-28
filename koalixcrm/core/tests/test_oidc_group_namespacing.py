@@ -3,7 +3,7 @@
 
 The defect these cover: ``_sync_groups_from_provider`` used to turn every
 claim value into a Django group verbatim via ``get_or_create``, so an IdP
-emitting a claim whose value equalled ``settings.M2M_MICROSERVICE_GROUP_NAME``
+emitting a claim whose value equalled the name of a privileged group
 both created that group and put the bearer in it.
 
 The fix is namespacing by *construction* — ``oidc:<tenantAlias>:<claimValue>``
@@ -38,11 +38,10 @@ class TestGroupNamespacing:
         _sync_groups_from_provider(user, {'groups': ['engineering']}, issuer=ISSUER)
         assert set(user.groups.values_list('name', flat=True)) == {'oidc:tenant-one:engineering'}
 
-    def test_claim_cannot_name_the_service_account_group(self, user, tenant, settings):
+    def test_claim_cannot_name_the_service_account_group(self, user, tenant):
         """The exploitable composition from the issue, now inert."""
         from koalixcrm.core.access import is_unrestricted_actor
 
-        settings.M2M_MICROSERVICE_GROUP_NAME = 'koalixcrm-microservices'
         _sync_groups_from_provider(
             user, {'groups': ['koalixcrm-microservices']}, issuer=ISSUER
         )
@@ -86,7 +85,7 @@ class TestFailClosed:
         """No OidcTenant row → skip entirely: no group, no membership, no raise."""
         _sync_groups_from_provider(user, {'groups': ['engineering']}, issuer=ISSUER)
         assert user.groups.count() == 0
-        assert Group.objects.count() == 0
+        assert not Group.objects.filter(name__contains='engineering').exists()
 
     def test_absent_issuer_syncs_nothing(self, user, tenant):
         """A registered tenant does not help if the request has no validated issuer."""

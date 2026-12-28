@@ -25,8 +25,8 @@ def _sync_groups_from_provider(
     koalixcrm#430: every claim value is namespaced unconditionally as
     ``oidc:<tenantAlias>:<claimValue>`` — never the raw claim value, and never
     with a special case for any particular claim value. A claim can therefore
-    no longer syntactically name a locally meaningful group (notably the one
-    in ``settings.M2M_MICROSERVICE_GROUP_NAME``), whatever it contains, so no
+    no longer syntactically name a locally meaningful group (notably a
+    ``koalixcrm:`` group with a role), whatever it contains, so no
     allow-list, deny-list or sanitisation is needed to keep that property.
 
     ``tenantAlias`` comes exclusively from ``core.OidcTenant.alias``, resolved

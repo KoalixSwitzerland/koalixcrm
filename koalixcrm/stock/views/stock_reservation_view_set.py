@@ -23,6 +23,12 @@ from koalixcrm.stock.services import reservation_lifecycle
 class StockReservationViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = StockReservationJSONSerializer
     queryset = StockReservation.objects.all()
+    action_permissions = {
+        'mark_sent': ['stock.change_stockreservation'],
+        'confirm': ['stock.change_stockreservation'],
+        'cancel': ['stock.change_stockreservation'],
+        'fulfill': ['stock.change_stockreservation', 'stock.add_stockmovement'],
+    }
 
     @action(detail=True, methods=['post'])
     def mark_sent(self, request, pk=None):

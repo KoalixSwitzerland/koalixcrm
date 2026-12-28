@@ -30,7 +30,7 @@ django.setup()
 from django.core.management import call_command
 call_command('migrate', run_syncdb=True, verbosity=0)
 
-from django.contrib.auth.models import Group, Permission, User
+from django.contrib.auth.models import Group, User
 from django.test import Client
 from koalixcrm.core.models.access import Role, RoleInWorkspace
 from koalixcrm.core.models.workspace import Workspace
@@ -40,7 +40,6 @@ def client_of(name, workspace):
     user = User.objects.create_user(username=name, password='pw')
     if workspace is not None:
         group = Group.objects.create(name=f'koalixcrm:{workspace.pk}:{name}')
-        group.permissions.set(Permission.objects.all())
         user.groups.add(group)
         RoleInWorkspace.objects.create(group=group, workspace=workspace, role=Role.ADMIN)
     client = Client()

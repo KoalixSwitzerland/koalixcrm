@@ -13,6 +13,14 @@ import pytest
 
 
 @pytest.fixture
+def all_role_rights(monkeypatch):
+    """See ``koalixcrm.shared.tests.tenant_objects.grant_all_role_rights``."""
+    from koalixcrm.shared.tests.tenant_objects import grant_all_role_rights
+
+    grant_all_role_rights(monkeypatch)
+
+
+@pytest.fixture
 def admin_user(db):
     """Create a Django superuser for test authentication.
 

@@ -33,6 +33,7 @@ from koalixcrm.contacts.models.natural_person import PartyContact
 from koalixcrm.contacts.models.organization import Organization
 from koalixcrm.contacts.models.organization_membership import OrganizationMembership
 from koalixcrm.contacts.models.organization_relationship import OrganizationRelationship
+from koalixcrm.core.admin.action_permissions import requires
 
 if TYPE_CHECKING:
     from django.contrib.admin import ModelAdmin
@@ -56,6 +57,8 @@ def _split_display_name(display_name: str | None) -> tuple[str, str]:
     return parts[0], parts[1]
 
 
+@requires('contacts.delete_organization', 'contacts.add_partycontact',
+          'contacts.delete_organizationmembership', 'contacts.delete_organizationrelationship')
 @admin.action(description=_(
     "Convert selected Organizations to Contacts (natural persons)"
 ))
@@ -115,6 +118,7 @@ def convert_organizations_to_contacts(
     )
 
 
+@requires('contacts.delete_partycontact', 'contacts.add_organization')
 @admin.action(description=_(
     "Convert selected Contacts to Organizations"
 ))

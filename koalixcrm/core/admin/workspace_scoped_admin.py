@@ -15,6 +15,9 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 
 from koalixcrm.core.access import user_workspaces
+from koalixcrm.core.admin.action_permissions import ActionPermissionsMixin
+from koalixcrm.core.own_rows import own_choices, restrict_to_own
+from koalixcrm.core.role_policy import calculated_models
 from koalixcrm.shared.governance import is_shared
 from koalixcrm.shared.workspace_guard import (
     FOREIGN_REFERENCE_MESSAGE,
@@ -97,15 +100,56 @@ def _bound_formset(formset_class: type, active: Any, superuser: bool) -> type:
     return ParentWorkspaceFormSet
 
 
-class _ScopedChoices:
-    """Choice fields offer rows of the active workspace and shared ones."""
+def _is_within_reach(request: HttpRequest, obj: Any, action: str) -> bool:
+    if obj is None:
+        return True
+    return restrict_to_own(type(obj)._base_manager.filter(pk=obj.pk), request.user, action).exists()
+
+
+class OwnRowsInline:
+    """An inline that lists only the rows the role reaches."""
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Any]:
+        return restrict_to_own(super().get_queryset(request), request.user)
+
+
+class _ScopedChoices(ActionPermissionsMixin):
+    """Choice fields offer rows of the active workspace and shared ones, and own
+    rows only where the role says so."""
+
+    def get_deleted_objects(self, objs: Any, request: HttpRequest) -> tuple:
+        deleted, counts, rights_needed, protected = super().get_deleted_objects(objs, request)
+        # Calculated rows go with the row they are calculated from. Nobody has
+        # a right to delete them, and none is needed for this.
+        calculated = {str(model._meta.verbose_name) for model in calculated_models()}
+        rights_needed = {name for name in rights_needed if str(name) not in calculated}
+        return deleted, counts, rights_needed, protected
 
     def formfield_for_foreignkey(self, db_field: Any, request: HttpRequest, **kwargs: Any) -> Any:
         active = getattr(request, 'active_workspace', None)
         related = db_field.related_model
         if active is not None and related is not None and has_workspace_field(related):
             kwargs['queryset'] = related._default_manager.filter(own_or_shared(active))
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+        field = super().formfield_for_foreignkey(db_field, request, **kwargs)
+        if field is not None:
+            field.queryset = own_choices(field.queryset, request.user, self.model, db_field.name, 'add')
+        return field
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Any]:
+        return restrict_to_own(super().get_queryset(request), request.user)
+
+    # A user may see more rows than he may change: one role reads all, another
+    # writes his own.
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return super().has_change_permission(request, obj) and _is_within_reach(request, obj, 'change')
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return super().has_delete_permission(request, obj) and _is_within_reach(request, obj, 'delete')
+
+    def delete_queryset(self, request: HttpRequest, queryset: QuerySet[Any]) -> None:
+        if restrict_to_own(queryset, request.user, 'delete').count() != queryset.count():
+            raise PermissionDenied('Only own rows may be deleted.')
+        super().delete_queryset(request, queryset)
 
 
 class WorkspaceScopedModelAdmin(_ScopedChoices):
@@ -188,7 +232,20 @@ class RelationScopedModelAdmin(_ScopedChoices):
         return qs.none() if active is None else qs.filter(self.visible_in(active))
 
 
-class SuperuserManagedAdmin:
+class SuperuserWritesAdmin:
+    """Only superusers add, change and delete, whatever rights were handed out."""
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return request.user.is_superuser and super().has_add_permission(request)
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return request.user.is_superuser and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return request.user.is_superuser and super().has_delete_permission(request, obj)
+
+
+class SuperuserManagedAdmin(SuperuserWritesAdmin):
     """Workspaces and roles: read with the model right and only for the own
     workspaces, managed by superusers."""
 
@@ -206,15 +263,6 @@ class SuperuserManagedAdmin:
         if request.user.is_superuser:
             return filters
         return [item for item in filters if item != 'workspace']
-
-    def has_add_permission(self, request: HttpRequest) -> bool:
-        return request.user.is_superuser and super().has_add_permission(request)
-
-    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
-        return request.user.is_superuser and super().has_change_permission(request, obj)
-
-    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
-        return request.user.is_superuser and super().has_delete_permission(request, obj)
 
 
 class SharedMasterDataAdmin:

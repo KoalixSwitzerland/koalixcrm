@@ -9,6 +9,8 @@ from koalixcrm.core.models.access import RoleInWorkspace
 from koalixcrm.core.models.workspace import Workspace
 from koalixcrm.shared.tests.tenant_objects import make_member, make_workspace
 
+pytestmark = pytest.mark.usefixtures('all_role_rights')
+
 
 def _url(model, view, *args):
     return reverse(f'admin:core_{model._meta.model_name}_{view}', args=args)

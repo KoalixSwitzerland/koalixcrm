@@ -6,6 +6,7 @@ from typing import Any
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from koalixcrm.core.report_access import report_permissions
 from koalixcrm.reporting.models.reporting_period import ReportingPeriod
 from koalixcrm.reporting.serializers.project_report_serializer import (
     ProjectReportSerializer,
@@ -20,6 +21,7 @@ from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMix
 class ReportingPeriodViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
     queryset = ReportingPeriod.objects.all()
     serializer_class = ReportingPeriodJSONSerializer
+    action_permissions = {'report_data': [lambda view: report_permissions(view.queryset.model)]}
 
     @action(detail=True, methods=['get'], url_path='report-data')
     def report_data(self, request: Any, pk: Any = None, **kwargs: Any) -> Response:

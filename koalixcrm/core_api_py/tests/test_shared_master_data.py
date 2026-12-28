@@ -25,7 +25,7 @@ from koalixcrm.products.tests.factories.classification_factory import (
 from koalixcrm.shared.tests.tenant_objects import api_client, exists, make_member, make_workspace, route_for, stored
 from koalixcrm.stock.tests.factories.movement_reason_code_factory import StandardMovementReasonCodeFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('all_role_rights')]
 
 
 class Shared(NamedTuple):

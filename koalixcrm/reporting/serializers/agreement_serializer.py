@@ -7,6 +7,7 @@ from rest_framework import serializers
 
 from koalixcrm.core.models.unit import Unit
 from koalixcrm.core.serializers.unit_serializer import OptionUnitJSONSerializer
+from koalixcrm.reporting.costs import may_see_costs
 from koalixcrm.reporting.models.agreement import Agreement
 from koalixcrm.reporting.models.agreement_status import AgreementStatus
 from koalixcrm.reporting.models.agreement_type import AgreementType
@@ -48,6 +49,13 @@ class AgreementJSONSerializer(serializers.ModelSerializer):
                   'costs',
                   'type',
                   'status')
+
+    def to_representation(self, instance: Agreement) -> dict[str, Any]:
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        if request is None or not may_see_costs(request.user):
+            data.pop('costs', None)
+        return data
 
     def create(self, validated_data: dict[str, Any]) -> Agreement:
         agreement = Agreement()

@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 from koalixcrm.contacts.models.address import Address
 from koalixcrm.contacts.models.party_email import PartyEmail
 from koalixcrm.contacts.models.phone_number import PhoneNumber
+from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.core.const.party import ASSIGNMENT_PURPOSE_CHOICES
 from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
@@ -197,6 +198,7 @@ class OptionUserExtension(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     search_fields = ("id", "user")
     fieldsets = ((_("Basics"), {"fields": ("user", "default_template_set", "default_currency")}),)
 
+    @requires('reporting.view_humanresource')
     def create_work_report_pdf(self, request: HttpRequest, queryset: QuerySet[UserExtension]) -> None:
         """Enqueue async work-report PDFs for the HumanResource attached to
         each selected UserExtension. Mirrors HumanResourceAdminView's
