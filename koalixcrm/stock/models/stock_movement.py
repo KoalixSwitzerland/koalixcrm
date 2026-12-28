@@ -67,7 +67,7 @@ class StockMovement(WorkspaceScopedModel):
                                     null=True,
                                     blank=True)
     handling_unit = models.ForeignKey("HandlingUnit",
-                                      on_delete=models.SET_NULL,
+                                      on_delete=models.PROTECT,
                                       verbose_name=_("Handling Unit"),
                                       related_name="movements",
                                       null=True,
@@ -135,7 +135,7 @@ class StockMovement(WorkspaceScopedModel):
                                     null=True,
                                     blank=True)
     created_by = models.ForeignKey("auth.User",
-                                   on_delete=models.SET_NULL,
+                                   on_delete=models.PROTECT,
                                    verbose_name=_("Created By"),
                                    related_name="stock_movements",
                                    null=True,

@@ -10,13 +10,14 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.delete_protection import CompletedProcessProtectionMixin
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 from koalixcrm.stock.models.production_order import ProductionOrder
 from koalixcrm.stock.serializers.production_order_serializer import ProductionOrderJSONSerializer
 from koalixcrm.stock.services import production_order_workflow
 
 
-class ProductionOrderViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class ProductionOrderViewSet(CompletedProcessProtectionMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = ProductionOrderJSONSerializer
     queryset = ProductionOrder.objects.all()
 

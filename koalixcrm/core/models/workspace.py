@@ -6,8 +6,11 @@ CR-8 §8.1.
 """
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+
+from koalixcrm.core.group_namespace import validate_oidc_roles
 
 
 class Workspace(models.Model):
@@ -43,6 +46,18 @@ class Workspace(models.Model):
         verbose_name=_('External Workspace Reference'),
         help_text=_('Short prefix for human-readable identifiers (e.g. REP, MSD). Used in IDs like REP-TASK-1.'),
     )
+    oidc_tenant = models.ForeignKey(
+        'core.OidcTenant',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='workspaces',
+        verbose_name=_('OIDC Tenant'),
+        help_text=_(
+            'Optional: the identity provider whose groups may hold roles in this workspace. '
+            'Without a tenant no group from an identity provider can hold a role here.'
+        ),
+    )
     is_active = models.BooleanField(
         default=True,
         db_index=True,
@@ -50,6 +65,16 @@ class Workspace(models.Model):
     )
     date_added = models.DateField(auto_now_add=True, verbose_name=_('Date Added'))
     last_modified = models.DateField(auto_now=True, verbose_name=_('Last Modified'))
+
+    def validate_oidc_tenant(self) -> None:
+        validate_oidc_roles([self])
+
+    def clean(self) -> None:
+        super().clean()
+        try:
+            self.validate_oidc_tenant()
+        except ValidationError as error:
+            raise ValidationError({'oidc_tenant': error.messages}) from error
 
     def __str__(self) -> str:
         return self.name

@@ -26,7 +26,7 @@ class Task(WorkspaceScopedModel):
         "Project", on_delete=models.CASCADE, verbose_name=_("Project"), related_name="tasks", blank=False, null=False
     )
     description = models.TextField(verbose_name=_("Description"), blank=True, null=True)
-    status = models.ForeignKey("TaskStatus", on_delete=models.CASCADE, verbose_name=_("Status"), blank=True, null=True)
+    status = models.ForeignKey("TaskStatus", on_delete=models.PROTECT, verbose_name=_("Status"), blank=True, null=True)
     last_status_change = models.DateField(verbose_name=_("Last Status Change"), blank=True, null=False)
     previous_status = None
 

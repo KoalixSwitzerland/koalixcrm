@@ -11,6 +11,8 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from django.db.models import Model
+
 from koalixcrm.products.models.attribute_definition import AttributeDefinition
 from koalixcrm.products.models.attribute_set import AttributeSet
 from koalixcrm.products.models.attribute_set_default import AttributeSetDefault
@@ -34,6 +36,9 @@ _VALUE_TABLE_NAMES = (
 def _json_safe(value):
     if isinstance(value, Decimal):
         return str(value)
+    # A reference value: say what it points at, without copying fields of that row.
+    if isinstance(value, Model):
+        return {"content_type": value._meta.label_lower, "id": value.pk}
     return value
 
 

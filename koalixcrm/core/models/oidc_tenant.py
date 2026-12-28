@@ -14,8 +14,12 @@ is inert for every issuer — absence of a registration means "no eligible
 """
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+
+from koalixcrm.core.group_namespace import validate_oidc_roles
 
 
 class OidcTenant(models.Model):
@@ -25,6 +29,7 @@ class OidcTenant(models.Model):
         _('Alias'),
         max_length=100,
         unique=True,
+        validators=[RegexValidator(r'^[^:]+\Z', _('The alias must not contain a colon.'))],
         help_text=_(
             'Short identifier used verbatim as the <tenantAlias> segment of '
             'oidc:<tenantAlias>:<name> group names.'
@@ -44,6 +49,21 @@ class OidcTenant(models.Model):
         verbose_name = _('OIDC Tenant')
         verbose_name_plural = _('OIDC Tenants')
         ordering = ['alias']
+
+    def validate_alias(self) -> None:
+        if self.pk is None:
+            return
+        workspaces = list(self.workspaces.all())
+        for workspace in workspaces:
+            workspace.oidc_tenant = self
+        validate_oidc_roles(workspaces)
+
+    def clean(self) -> None:
+        super().clean()
+        try:
+            self.validate_alias()
+        except ValidationError as error:
+            raise ValidationError({'alias': error.messages}) from error
 
     def __str__(self) -> str:
         return self.display_name or self.alias

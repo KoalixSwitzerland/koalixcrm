@@ -8,3 +8,4 @@ class PaymentReminderJSONSerializer(serializers.ModelSerializer):
     class Meta:
         model = PaymentReminder
         fields = '__all__'
+        read_only_fields = ('workspace',)

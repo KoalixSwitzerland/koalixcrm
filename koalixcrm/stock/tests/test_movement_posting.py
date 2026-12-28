@@ -5,18 +5,20 @@ cycle count posts a compensating adjustment; rebuild_from_log matches."""
 from decimal import Decimal
 
 import pytest
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.test import TestCase
 from django.utils import timezone
 
+from koalixcrm.contacts.tests.factories.contact_factory import StandardContactFactory
+from koalixcrm.core.tests.factories.unit_factory import StandardUnitFactory
+from koalixcrm.products.models.choices import TrackingMode
+from koalixcrm.products.tests.factories.product_variant_factory import StandardProductVariantFactory
+from koalixcrm.shared.tests.tenant_objects import Tenant, api_client, make_member, make_workspace, route_for
 from koalixcrm.stock.models.choices import BusinessStep, EventType, OwnerType
 from koalixcrm.stock.models.on_hand_record import OnHandRecord
 from koalixcrm.stock.models.stock_balance import StockBalance
 from koalixcrm.stock.models.stock_movement import StockMovement
 from koalixcrm.stock.services.movement_posting import post_inventory_count, post_movement, rebuild_from_log
-from koalixcrm.contacts.tests.factories.contact_factory import StandardContactFactory
-from koalixcrm.core.tests.factories.unit_factory import StandardUnitFactory
-from koalixcrm.products.tests.factories.product_variant_factory import StandardProductVariantFactory
 from koalixcrm.stock.tests.factories.location_factory import StandardLocationFactory
 
 
@@ -177,3 +179,123 @@ class MovementPostingTest(TestCase):
         report = rebuild_from_log(workspace=self.workspace)
         self.assertFalse(report["consistent"])
         self.assertTrue(report["balance_mismatches"])
+
+
+# ---------------------------------------------------------------------------
+# workspace separation of the only write path
+# ---------------------------------------------------------------------------
+
+#: field -> (business step, kwargs to leave out). The steps are chosen so that
+#: the posting would succeed if the row were the caller's own.
+_MOVEMENT_REFERENCES = {
+    'variant': ('receiving', ()),
+    'product': ('receiving', ()),
+    # An adjustment books a positive quantity onto the only location named.
+    'source_location': ('adjustment', ('destination_location',)),
+    'destination_location': ('receiving', ()),
+    'batch': ('receiving', ()),
+    'serial_unit': ('receiving', ()),
+    'handling_unit': ('receiving', ()),
+    'parent_serial_unit': ('receiving', ()),
+    'parent_batch': ('receiving', ()),
+    'owner_party': ('receiving', ()),
+    'compensates': ('receiving', ()),
+}
+_REST_REFERENCES = (
+    'variant', 'source_location', 'destination_location', 'batch', 'serial_unit', 'handling_unit', 'owner_party',
+)
+#: A batch or serial number is only accepted for a tracked variant.
+_TRACKING_MODES = {'batch': TrackingMode.BATCH, 'serial_unit': TrackingMode.SERIAL}
+_REFERENCE_MODELS = {
+    'variant': 'ProductVariant', 'product': 'Product', 'source_location': 'Location',
+    'destination_location': 'Location', 'batch': 'Batch', 'serial_unit': 'SerialUnit',
+    'handling_unit': 'HandlingUnit', 'parent_serial_unit': 'SerialUnit', 'parent_batch': 'Batch',
+    'owner_party': 'Party', 'compensates': 'StockMovement',
+}
+
+
+@pytest.fixture
+def tenants(db):
+    return (
+        Tenant(make_workspace('Workspace A'), 'own'),
+        Tenant(make_workspace('Workspace B'), 'foreign'),
+    )
+
+
+def _movement_kwargs(own: Tenant, field: str, row: Tenant) -> dict:
+    """Arguments of a movement in ``own``'s workspace with ``field`` taken from ``row``."""
+    business_step, left_out = _MOVEMENT_REFERENCES[field]
+    kwargs = {
+        'event_type': EventType.OBJECT_EVENT,
+        'business_step': business_step,
+        'occurred_at': timezone.now(),
+        'variant': own['ProductVariant'],
+        'destination_location': own['Location'],
+        'qty': Decimal('1'),
+        'uom': StandardUnitFactory(),
+    }
+    for name in left_out:
+        del kwargs[name]
+    kwargs[field] = row[_REFERENCE_MODELS[field]]
+    if field in _TRACKING_MODES:
+        variant = kwargs['variant']
+        variant.tracking_mode = _TRACKING_MODES[field]
+        variant.save(update_fields=['tracking_mode'])
+    if field == 'owner_party':
+        kwargs['owner_type'] = OwnerType.CUSTOMER_OWNED
+    return kwargs
+
+
+@pytest.mark.parametrize('field', sorted(_MOVEMENT_REFERENCES))
+def test_post_movement_rejects_foreign_records(tenants, field):
+    own, foreign = tenants
+    kwargs = _movement_kwargs(own, field, foreign)
+    before = StockMovement._base_manager.count()
+
+    with pytest.raises((ValidationError, PermissionDenied)):
+        post_movement(workspace=own.workspace, **kwargs)
+
+    assert StockMovement._base_manager.count() == before
+
+
+def _as_payload(kwargs: dict) -> dict:
+    payload = {name: getattr(value, 'pk', value) for name, value in kwargs.items()}
+    payload['occurred_at'] = payload['occurred_at'].isoformat()
+    payload['qty'] = str(payload['qty'])
+    return payload
+
+
+@pytest.mark.parametrize('field', _REST_REFERENCES)
+def test_post_movement_over_rest_rejects_foreign_records(tenants, field):
+    own, foreign = tenants
+    client = api_client(make_member(own.workspace))
+    url = route_for('StockMovement', detail=False).url(own.workspace)
+
+    control = client.post(url, _as_payload(_movement_kwargs(own, field, own)), format='json')
+    assert control.status_code == 201, f'broken test: {control.status_code} {control.content[:300]}'
+
+    payload = _as_payload(_movement_kwargs(own, field, foreign))
+    before = StockMovement._base_manager.count()
+    response = client.post(url, payload, format='json')
+
+    assert response.status_code == 400, f'{response.status_code}: {response.content[:300]}'
+    assert StockMovement._base_manager.count() == before
+
+
+def test_refused_movement_does_not_name_a_foreign_location(tenants):
+    """Booking out of a foreign location must not print that location's name."""
+    own, foreign = tenants
+    client = api_client(make_member(own.workspace))
+    location = foreign['Location']
+    payload = {
+        'event_type': EventType.OBJECT_EVENT, 'business_step': BusinessStep.SHIPPING,
+        'occurred_at': timezone.now().isoformat(), 'variant': own['ProductVariant'].pk,
+        'source_location': location.pk, 'qty': '1', 'uom': StandardUnitFactory().pk,
+    }
+
+    response = client.post(
+        route_for('StockMovement', detail=False).url(own.workspace), payload, format='json')
+
+    assert response.status_code == 400
+    body = response.content.decode()
+    assert location.name not in body and location.code not in body, body

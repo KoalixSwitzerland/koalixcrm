@@ -16,27 +16,27 @@ if TYPE_CHECKING:
 class Booking(models.Model):
     id = models.BigAutoField(primary_key=True)
     from_account = models.ForeignKey(
-        "Account", on_delete=models.CASCADE, verbose_name=_("From Account"), related_name="db_booking_fromaccount"
+        "Account", on_delete=models.PROTECT, verbose_name=_("From Account"), related_name="db_booking_fromaccount"
     )
     to_account = models.ForeignKey(
-        "Account", on_delete=models.CASCADE, verbose_name=_("To Account"), related_name="db_booking_toaccount"
+        "Account", on_delete=models.PROTECT, verbose_name=_("To Account"), related_name="db_booking_toaccount"
     )
     amount = models.DecimalField(max_digits=20, decimal_places=2, verbose_name=_("Amount"))
     description = models.CharField(verbose_name=_("Description"), max_length=120, null=True, blank=True)
     booking_reference = models.ForeignKey(
         "contract_object_management.Invoice",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Booking Reference"),
         null=True,
         blank=True,
     )
     booking_date = models.DateTimeField(verbose_name=_("Booking at"))
     accounting_period = models.ForeignKey(
-        "AccountingPeriod", on_delete=models.CASCADE, verbose_name=_("AccountingPeriod")
+        "AccountingPeriod", on_delete=models.PROTECT, verbose_name=_("AccountingPeriod")
     )
     staff = models.ForeignKey(
         "auth.User",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         limit_choices_to={"is_staff": True},
         blank=True,
         verbose_name=_("Reference Staff"),
@@ -46,7 +46,7 @@ class Booking(models.Model):
     last_modification = models.DateTimeField(verbose_name=_("Last modified"), auto_now_add=True)
     last_modified_by = models.ForeignKey(
         "auth.User",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         limit_choices_to={"is_staff": True},
         blank=True,
         verbose_name=_("Last modified by"),

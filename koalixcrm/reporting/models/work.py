@@ -15,7 +15,7 @@ from koalixcrm.global_support_functions import *
 
 class Work(WorkspaceScopedModel):
     id = models.BigAutoField(primary_key=True)
-    human_resource = models.ForeignKey("HumanResource", on_delete=models.CASCADE)
+    human_resource = models.ForeignKey("HumanResource", on_delete=models.PROTECT)
     date = models.DateField(verbose_name=_("Date"),
                             blank=False,
                             null=False)
@@ -38,12 +38,12 @@ class Work(WorkspaceScopedModel):
                                    blank=True,
                                    null=True)
     task = models.ForeignKey("Task",
-                             on_delete=models.CASCADE,
+                             on_delete=models.PROTECT,
                              verbose_name=_('Task'),
                              blank=False,
                              null=False)
     reporting_period = models.ForeignKey("ReportingPeriod",
-                                         on_delete=models.CASCADE,
+                                         on_delete=models.PROTECT,
                                          verbose_name=_('Reporting Period'),
                                          blank=False,
                                          null=False)

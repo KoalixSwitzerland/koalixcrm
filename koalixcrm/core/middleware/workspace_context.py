@@ -32,7 +32,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Callable
 
+from django.urls import get_resolver
+
 from koalixcrm.core.managers.workspace_aware import (
+    activate_no_workspace,
     activate_workspace,
     deactivate_workspace,
 )
@@ -46,6 +49,9 @@ if TYPE_CHECKING:
 class WorkspaceContextMiddleware:
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         self.get_response = get_response
+        # The view modules build their querysets when the URLconf imports them.
+        # Inside a request they would keep that caller's workspace filter.
+        get_resolver().url_patterns
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
         if not getattr(request, 'user', None) or not request.user.is_authenticated:
@@ -57,6 +63,9 @@ class WorkspaceContextMiddleware:
 
         if workspace is not None:
             activate_workspace(workspace)
+        elif getattr(request, 'user', None) and request.user.is_authenticated \
+                and not request.user.is_superuser:
+            activate_no_workspace()
         try:
             return self.get_response(request)
         finally:
@@ -103,18 +112,18 @@ class WorkspaceContextMiddleware:
 
     def _resolve_workspace(self, request: HttpRequest) -> Workspace | None:
         from koalixcrm.core.access import user_workspaces
-        from koalixcrm.core.models.workspace import Workspace
+
+        accessible_workspaces = user_workspaces(request.user)
 
         ws_id = request.session.get('active_workspace_id')
         if ws_id is not None:
-            try:
-                ws = Workspace.objects.get(pk=ws_id, is_active=True)
+            # Checked on every request: the role may be gone since it was chosen.
+            ws = accessible_workspaces.filter(pk=ws_id).first()
+            if ws is not None:
                 return ws
-            except Workspace.DoesNotExist:
-                pass
 
         # No valid session value — pick a default from accessible workspaces.
-        accessible = list(user_workspaces(request.user).order_by('pk')[:2])
+        accessible = list(accessible_workspaces.order_by('pk')[:2])
         if not accessible:
             return None
 

@@ -8,3 +8,4 @@ class PurchaseOrderJSONSerializer(serializers.ModelSerializer):
     class Meta:
         model = PurchaseOrder
         fields = '__all__'
+        read_only_fields = ('workspace',)

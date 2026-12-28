@@ -17,7 +17,7 @@ class GenericProjectLink(WorkspaceScopedModel):
                                 blank=False,
                                 null=False)
     project_link_type = models.ForeignKey("ProjectLinkType",
-                                          on_delete=models.CASCADE,
+                                          on_delete=models.PROTECT,
                                           verbose_name=_('Project Link Type'),
                                           blank=True,
                                           null=True)
@@ -28,7 +28,7 @@ class GenericProjectLink(WorkspaceScopedModel):
     date_of_creation = models.DateTimeField(verbose_name=_("Created at"),
                                             auto_now_add=True)
     last_modified_by = models.ForeignKey('auth.User',
-                                         on_delete=models.CASCADE,
+                                         on_delete=models.PROTECT,
                                          limit_choices_to={'is_staff': True},
                                          verbose_name=_("Last modified by"),
                                          related_name="db_project_link_last_modified")

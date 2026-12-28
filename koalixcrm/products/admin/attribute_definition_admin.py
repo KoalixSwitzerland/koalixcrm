@@ -5,11 +5,12 @@ from __future__ import annotations
 
 from django.contrib import admin
 
+from koalixcrm.core.admin.workspace_scoped_admin import SharedMasterDataAdmin, WorkspaceScopedModelAdmin
 from koalixcrm.products.models.attribute_definition import AttributeDefinition
 
 
 @admin.register(AttributeDefinition)
-class AttributeDefinitionAdmin(admin.ModelAdmin):
+class AttributeDefinitionAdmin(SharedMasterDataAdmin, WorkspaceScopedModelAdmin, admin.ModelAdmin):
     list_display = (
         'key', 'canonical_key', 'label', 'data_type', 'scope', 'workspace',
         'group', 'is_required', 'is_multivalued',

@@ -90,7 +90,9 @@ def test_django_backend_reachable():
     opener = urllib.request.build_opener(NoRedirect)
     url = "http://backend:8000/admin/login/"
     last_err: Exception | None = None
-    for _ in range(30):
+    # The backend first migrates an empty database, which takes longer with every
+    # migration, so this waits for up to about three minutes.
+    for _ in range(90):
         try:
             with opener.open(url, timeout=5) as r:
                 assert r.status in (200, 302)

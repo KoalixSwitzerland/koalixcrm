@@ -4,8 +4,10 @@ EAV value row is written or deleted (ADR-0004). Registered from
 `koalixcrm.products.apps.ProductsConfig.ready()`."""
 from __future__ import annotations
 
+from django.db.models import QuerySet
 from django.db.models.signals import post_delete, post_save
 
+from koalixcrm.products.models.product import Product
 from koalixcrm.products.models.product_attribute_bool import ProductAttributeBool
 from koalixcrm.products.models.product_attribute_decimal import ProductAttributeDecimal
 from koalixcrm.products.models.product_attribute_enum import ProductAttributeEnum
@@ -14,6 +16,7 @@ from koalixcrm.products.models.product_attribute_reference import (
     ProductAttributeReference,
 )
 from koalixcrm.products.models.product_attribute_string import ProductAttributeString
+from koalixcrm.products.models.product_variant import ProductVariant
 from koalixcrm.products.services.attribute_mirror import rebuild_attribute_mirror
 
 _VALUE_MODELS = (
@@ -26,7 +29,11 @@ _VALUE_MODELS = (
 )
 
 
-def _on_value_change(sender, instance, **kwargs) -> None:
+def _on_value_change(sender, instance, origin=None, **kwargs) -> None:
+    # The mirrors go with a deleted product or variant; do not write them anew.
+    deleted = origin.model if isinstance(origin, QuerySet) else type(origin)
+    if deleted in (Product, ProductVariant):
+        return
     rebuild_attribute_mirror(instance.product, variant=None)
     if instance.variant_id is not None:
         rebuild_attribute_mirror(instance.product, variant=instance.variant)

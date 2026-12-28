@@ -4,10 +4,18 @@ from __future__ import annotations
 from typing import Any
 
 from django.contrib import admin
+from django.db.models import Q
 from django.http import HttpResponseRedirect
 from django.utils.translation import gettext as _
 
+from koalixcrm.core.admin.workspace_scoped_admin import RelationScopedModelAdmin
 from koalixcrm.subscriptions.models import *
+from koalixcrm.subscriptions.models.subscription_type import SubscriptionType
+
+
+def _types_of(workspace: Any) -> Q:
+    # A type without a product belongs to no workspace.
+    return Q(product_type__workspace=workspace) | Q(product_type__isnull=True)
 
 
 class AdminSubscriptionEvent(admin.TabularInline):
@@ -40,7 +48,9 @@ class InlineSubscription(admin.TabularInline):
     allow_add = False
 
 
-class OptionSubscription(admin.ModelAdmin):
+class OptionSubscription(RelationScopedModelAdmin, admin.ModelAdmin):
+    workspace_lookup = 'contract__workspace'
+
     list_display = ('id',
                     'contract',
                     'subscription_type',)
@@ -57,6 +67,12 @@ class OptionSubscription(admin.ModelAdmin):
         }),
     )
     inlines = [AdminSubscriptionEvent]
+
+    def formfield_for_foreignkey(self, db_field: Any, request: Any, **kwargs: Any) -> Any:
+        active = getattr(request, 'active_workspace', None)
+        if db_field.name == 'subscription_type' and active is not None:
+            kwargs['queryset'] = SubscriptionType.objects.filter(_types_of(active))
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     @staticmethod
     def create_invoice(queryset: Any) -> HttpResponseRedirect:
@@ -84,7 +100,11 @@ class OptionSubscription(admin.ModelAdmin):
     actions = ['create_subscription_pdf', 'create_invoice']
 
 
-class OptionSubscriptionType(admin.ModelAdmin):
+class OptionSubscriptionType(RelationScopedModelAdmin, admin.ModelAdmin):
+
+    def visible_in(self, workspace: Any) -> Q:
+        return _types_of(workspace)
+
     list_display = ('id',)
     list_display_links = ('id',)
     ordering = ('id', )

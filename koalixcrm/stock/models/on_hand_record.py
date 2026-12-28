@@ -43,7 +43,7 @@ class OnHandRecord(WorkspaceScopedModel):
                                     null=True,
                                     blank=True)
     handling_unit = models.ForeignKey("HandlingUnit",
-                                      on_delete=models.SET_NULL,
+                                      on_delete=models.PROTECT,
                                       verbose_name=_("Handling Unit"),
                                       related_name="on_hand_records",
                                       null=True,

@@ -32,7 +32,7 @@ class BomItem(WorkspaceScopedModel):
                                    decimal_places=4,
                                    validators=[MinValueValidator(Decimal("0.0001"))])
     unit = models.ForeignKey("core.Unit",
-                             on_delete=models.CASCADE,
+                             on_delete=models.PROTECT,
                              verbose_name=_("Unit"))
     scrap_pct = models.DecimalField(verbose_name=_("Scrap Percentage"),
                                     max_digits=5,
@@ -41,7 +41,7 @@ class BomItem(WorkspaceScopedModel):
                                     blank=True,
                                     validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))])
     alternative_component = models.ForeignKey("Product",
-                                              on_delete=models.SET_NULL,
+                                              on_delete=models.PROTECT,
                                               verbose_name=_("Alternative Component"),
                                               related_name="alternative_in_bom_items",
                                               null=True,

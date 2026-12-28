@@ -10,3 +10,4 @@ class GenericTaskLinkJSONSerializer(serializers.ModelSerializer):
     class Meta:
         model = GenericTaskLink
         fields = '__all__'
+        read_only_fields = ('workspace',)

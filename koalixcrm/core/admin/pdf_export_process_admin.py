@@ -7,10 +7,11 @@ from django.utils.html import format_html
 from django.utils.translation import gettext as _
 
 from koalixcrm.core.admin.s3_media_download import presigned_url_for_key, s3_key_from_url
+from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.core.models.pdf_export_process import PDFExportProcess
 
 
-class PDFExportProcessAdmin(admin.ModelAdmin):
+class PDFExportProcessAdmin(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     list_display = (
         'id',
         'source_model',

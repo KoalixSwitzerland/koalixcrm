@@ -19,7 +19,7 @@ class AttributeSet(WorkspaceScopedModel):
     description = models.TextField(verbose_name=_("Description"), null=True, blank=True)
     classification_node = models.ForeignKey(
         "ClassificationNode",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Classification Node"),
         related_name="attribute_sets",
         null=True,
@@ -34,7 +34,7 @@ class AttributeSet(WorkspaceScopedModel):
     )
     product_family = models.ForeignKey(
         "ProductFamily",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Product Family"),
         related_name="attribute_sets",
         null=True,

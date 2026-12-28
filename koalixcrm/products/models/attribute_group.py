@@ -13,6 +13,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext as _
 
+from koalixcrm.core.managers.workspace_aware import OwnOrSharedManager
 from koalixcrm.products.models.choices import AttributeScope
 
 
@@ -20,7 +21,7 @@ class AttributeGroup(models.Model):
     id = models.BigAutoField(primary_key=True)
     workspace = models.ForeignKey(
         "core.Workspace",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Workspace"),
         related_name="+",
         null=True,
@@ -35,6 +36,8 @@ class AttributeGroup(models.Model):
     key = models.SlugField(verbose_name=_("Key"), max_length=100)
     name = models.CharField(verbose_name=_("Name"), max_length=200)
     description = models.TextField(verbose_name=_("Description"), null=True, blank=True)
+
+    objects = OwnOrSharedManager()
 
     def clean(self) -> None:
         super().clean()

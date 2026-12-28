@@ -8,3 +8,4 @@ class CreditNoteJSONSerializer(serializers.ModelSerializer):
     class Meta:
         model = CreditNote
         fields = '__all__'
+        read_only_fields = ('workspace',)

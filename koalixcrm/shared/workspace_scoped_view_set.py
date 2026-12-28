@@ -18,14 +18,22 @@ Inheriting ViewSets get:
   * ``get_queryset()`` filtered to that workspace — for *every* caller,
     unrestricted actors included: passing the authorization gate does not
     widen the data space (AC-9).
-  * ``perform_create()`` that stamps ``workspace`` so serializer ``create()``
+  * ``perform_create()`` / ``perform_update()`` that refuse references into
+    another workspace and stamp ``workspace`` so serializer ``create()``
     methods can pick it up via ``validated_data``.
 """
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from rest_framework.exceptions import PermissionDenied
+from django.db.models import Q
+from rest_framework.exceptions import PermissionDenied, ValidationError
+
+from koalixcrm.shared.workspace_guard import (
+    FOREIGN_REFERENCE_MESSAGE,
+    foreign_references,
+    own_or_shared,
+)
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -53,18 +61,53 @@ class WorkspaceScopedViewSetMixin:
         except (TypeError, ValueError):
             return None
 
+    #: Path from the served model to its workspace.
+    workspace_lookup = 'workspace'
+
     def get_queryset(self) -> QuerySet:
         qs = super().get_queryset()
         active = self._resolve_workspace()
         if active is None:
             return qs.none()
-        return qs.filter(workspace=active)
+        return qs.filter(self._visible_in(active))
+
+    def _visible_in(self, workspace: Workspace) -> Q:
+        return Q(**{self.workspace_lookup: workspace})
 
     def perform_create(self, serializer: BaseSerializer) -> None:
+        self._save_in_workspace(serializer)
+
+    def perform_update(self, serializer: BaseSerializer) -> None:
+        self._save_in_workspace(serializer)
+
+    def _save_in_workspace(self, serializer: BaseSerializer) -> None:
         active = self._resolve_workspace()
         if active is None:
             # Reached only if a route without a `workspace_id` kwarg mounts a
             # workspace-scoped resource; there is no tenant to attribute the
             # row to, and inventing one is what AC-10 forbids.
             raise PermissionDenied('No authorized workspace for this request.')
-        serializer.save(workspace=active)
+        bad = foreign_references(
+            serializer.Meta.model, serializer.validated_data, active, serializer.instance)
+        if bad:
+            raise ValidationError({name: [FOREIGN_REFERENCE_MESSAGE] for name in bad})
+        serializer.save(**self._server_values(serializer, active))
+
+    def _server_values(self, serializer: BaseSerializer, workspace: Workspace) -> dict:
+        """The values the backend decides, whatever the client sent."""
+        # A model reached through a relation has no workspace of its own.
+        return {'workspace': workspace} if self.workspace_lookup == 'workspace' else {}
+
+
+class OwnOrSharedViewSetMixin(WorkspaceScopedViewSetMixin):
+    """For models with rows per workspace and rows shared by all of them.
+    Who may write shared rows is decided by ``SharedMasterDataPermission``."""
+
+    def _visible_in(self, workspace: Workspace) -> Q:
+        return own_or_shared(workspace)
+
+    def _server_values(self, serializer: BaseSerializer, workspace: Workspace) -> dict:
+        # A change keeps what the row is; a new row always belongs to the caller.
+        if serializer.instance is not None:
+            return {}
+        return {'workspace': workspace, 'scope': 'WORKSPACE'}

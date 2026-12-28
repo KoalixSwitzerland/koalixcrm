@@ -8,3 +8,4 @@ class DespatchAdviceJSONSerializer(serializers.ModelSerializer):
     class Meta:
         model = DespatchAdvice
         fields = '__all__'
+        read_only_fields = ('workspace',)

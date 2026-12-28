@@ -10,6 +10,7 @@ from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
+from koalixcrm.shared.delete_protection import CompletedProcessProtectionAdminMixin
 from koalixcrm.stock.models.choices import GoodsReceiptStatus
 from koalixcrm.stock.models.goods_receipt import GoodsReceipt
 from koalixcrm.stock.models.goods_receipt_line import GoodsReceiptLine
@@ -26,7 +27,7 @@ class GoodsReceiptLineInlineAdmin(admin.TabularInline):
 
 
 @admin.register(GoodsReceipt)
-class GoodsReceiptAdmin(WorkspaceScopedModelAdmin, admin.ModelAdmin):
+class GoodsReceiptAdmin(CompletedProcessProtectionAdminMixin, WorkspaceScopedModelAdmin, admin.ModelAdmin):
     list_display = ('id', 'supplier_party', 'external_doc_ref', 'received_at', 'status')
     list_filter = ('workspace', 'status')
     search_fields = ('external_doc_ref', 'supplier_party__display_name')

@@ -22,13 +22,13 @@ class Estimation(WorkspaceScopedModel):
 
     id = models.BigAutoField(primary_key=True)
     task = models.ForeignKey("Task", on_delete=models.CASCADE, verbose_name=_("Task"), blank=False, null=False)
-    resource = models.ForeignKey("Resource", on_delete=models.CASCADE)
+    resource = models.ForeignKey("Resource", on_delete=models.PROTECT)
     date_from = models.DateField(verbose_name=_("Estimation From"), blank=False, null=False)
     date_until = models.DateField(verbose_name=_("Estimation Until"), blank=False, null=False)
     amount = models.DecimalField(verbose_name=_("Amount"), max_digits=5, decimal_places=2, blank=True, null=True)
     status = models.ForeignKey(
         "EstimationStatus",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Status of the estimation"),
         blank=False,
         null=False,

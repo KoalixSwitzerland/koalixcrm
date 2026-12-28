@@ -17,15 +17,15 @@ class Agreement(WorkspaceScopedModel):
     """The Agreement describes the contract between the steer-co or the customer with the project manager"""
     id = models.BigAutoField(primary_key=True)
     task = models.ForeignKey("Task",
-                             on_delete=models.CASCADE,
+                             on_delete=models.PROTECT,
                              verbose_name=_('Task'),
                              blank=False,
                              null=False)
-    resource = models.ForeignKey("Resource", on_delete=models.CASCADE)
-    unit = models.ForeignKey("core.Unit", on_delete=models.CASCADE)
-    costs = models.ForeignKey(ResourcePrice, on_delete=models.CASCADE)
-    type = models.ForeignKey("AgreementType", on_delete=models.CASCADE)
-    status = models.ForeignKey("AgreementStatus", on_delete=models.CASCADE)
+    resource = models.ForeignKey("Resource", on_delete=models.PROTECT)
+    unit = models.ForeignKey("core.Unit", on_delete=models.PROTECT)
+    costs = models.ForeignKey(ResourcePrice, on_delete=models.PROTECT)
+    type = models.ForeignKey("AgreementType", on_delete=models.PROTECT)
+    status = models.ForeignKey("AgreementStatus", on_delete=models.PROTECT)
     date_from = models.DateField(verbose_name=_("Agreement From"),
                                  blank=False,
                                  null=False)

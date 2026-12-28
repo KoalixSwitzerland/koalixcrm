@@ -10,3 +10,4 @@ class ProductPriceJSONSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProductPrice
         fields = '__all__'
+        read_only_fields = ('workspace',)

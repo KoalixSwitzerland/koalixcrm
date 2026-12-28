@@ -10,7 +10,7 @@ class Unit(models.Model):
     description = models.CharField(verbose_name=_("Description"), max_length=100)
     short_name = models.CharField(verbose_name=_("Displayed Name After Quantity In The Position"), max_length=3)
     is_a_fraction_of = models.ForeignKey(
-        "self", on_delete=models.CASCADE, blank=True, null=True, verbose_name=_("Is A Fraction Of")
+        "self", on_delete=models.PROTECT, blank=True, null=True, verbose_name=_("Is A Fraction Of")
     )
     fraction_factor_to_next_higher_unit = models.DecimalField(
         verbose_name=_("Factor Between This And Next Higher Unit"),

@@ -185,7 +185,7 @@ Procedure:
 | `ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET` | none | OIDC client for the admin login |
 | `CELERY_WORKER_M2M_OIDC_ISSUER`, `CELERY_WORKER_M2M_CLIENT_ID`, `CELERY_WORKER_M2M_CLIENT_SECRET` | none | machine-to-machine client of the workers |
 | `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES` | none | token validation for the REST API (audiences comma-separated) |
-| `M2M_MICROSERVICE_GROUP_NAME` | empty | name of the auth group that identifies the service account |
+| `M2M_MICROSERVICE_GROUP_NAME` | empty | name of the auth group that carries the model permissions of the service account; the account itself is named with `python manage.py grant_service_account` |
 | `SITE_URL` | empty | public base URL, used for OAuth callback URLs |
 | `KOALIXCRM_LANGUAGE_CODE` | `en-us` | UI language |
 | `SQS_ENDPOINT_URL` | none (AWS SQS) | queue endpoint; set for ElasticMQ |
@@ -267,6 +267,37 @@ Upgrade steps:
    Only `sync_split_migrations` gives you the gate and the snapshot. If you run `migrate` alone you are on the
    unguarded expert path.
 5. Provide Celery workers, queue, object storage, PDF service and OIDC provider as in the release notes.
+
+## After the upgrade: roles and changed behaviour
+
+v2.0.0 keeps the data of every workspace apart. Do these things after the upgrade:
+
+- **Give every user who is not a superuser a role.** Without a role the REST API answers 403 and the admin shows
+  no records.
+  1. Create a group, or rename a group from 1.14, to `koalixcrm:<workspace id>:<name>`, for example
+     `koalixcrm:1:admin`. The list of workspaces in the admin shows the id. Other names are refused in step 3.
+     Groups without a role keep their names.
+  2. Give the group its permissions and put the users in it.
+  3. Add the group, the workspace and the role under "Roles in Workspace".
+
+  A group is valid in one workspace. A user who works in two workspaces needs a group in each of them.
+- **Groups from an identity provider need a tenant.** Skip this if you manage the groups in koalixcrm.
+  1. Add an alias and the issuer under "OIDC Tenants". The issuer must be exactly the value of
+     `ADMIN_OIDC_ISSUER`, otherwise no groups are taken over.
+  2. Choose this tenant in the workspace.
+  3. When a user logs in to the admin the next time, their groups appear as `oidc:<alias>:<name>`. Give each group
+     its permissions and a role, as in steps 2 and 3 above.
+- **Deletes that used to cascade are refused.** A record that others depend on (for example a product used on a
+  document, a currency used by a contract, or a user with documents or bookings) can no longer be deleted.
+  Over REST the answer is 409, and the admin lists the blocking records. Deactivate users and workspaces
+  instead of deleting them.
+- **Shared master data is changed by superusers only.** Units, tax rates, currencies, classifications, movement
+  reason codes and global attribute definitions and groups are shared by all workspaces. Everybody else can
+  read them.
+- **Workspaces and roles are managed by superusers only.** Other users with the model right can read those of
+  their own workspaces.
+- **New records belong to the active workspace.** This also holds for superusers. Switch the workspace on the
+  admin dashboard before you add records.
 
 ## Verify the upgrade
 

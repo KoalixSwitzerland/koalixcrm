@@ -31,7 +31,7 @@ class AccountingPeriod(models.Model):
     end = models.DateField(verbose_name=_("End"))
     template_set_balance_sheet = models.ForeignKey(
         "djangoUserExtension.DocumentTemplate",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Referred template for balance sheet"),
         related_name="db_balancesheet_template_set",
         null=True,
@@ -39,7 +39,7 @@ class AccountingPeriod(models.Model):
     )
     template_profit_loss_statement = models.ForeignKey(
         "djangoUserExtension.DocumentTemplate",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Referred template for profit, loss statement"),
         related_name="db_profit_loss_statement_template_set",
         null=True,

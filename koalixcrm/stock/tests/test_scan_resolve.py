@@ -48,14 +48,16 @@ class ScanResolveTest(TestCase):
         self.assertEqual(match.id, unit.pk)
 
     @pytest.mark.back_end_tests
-    def test_resolve_product_variant_by_gtin_is_catalog_wide(self):
-        variant = StandardProductVariantFactory(
-            workspace=self.other_workspace, sku="GTIN-VARIANT", gtin="99999999999999",
-        )
-        # Resolved from self.workspace even though the variant belongs to other_workspace.
+    def test_resolve_product_variant_by_gtin_stays_in_the_workspace(self):
+        gtin = {"gtin": "99999999999999"}
+        StandardProductVariantFactory(workspace=self.other_workspace, sku="OTHER-VARIANT", **gtin)
+        with self.assertRaises(scan_resolve.ScanNotFound):
+            scan_resolve.resolve("(01)99999999999999", workspace=self.workspace)
+
+        own = StandardProductVariantFactory(workspace=self.workspace, sku="OWN-VARIANT", **gtin)
         match = scan_resolve.resolve("(01)99999999999999", workspace=self.workspace)
         self.assertEqual(match.kind, "product_variant")
-        self.assertEqual(match.id, variant.pk)
+        self.assertEqual(match.id, own.pk)
 
     @pytest.mark.back_end_tests
     def test_gs1_beats_free_text(self):

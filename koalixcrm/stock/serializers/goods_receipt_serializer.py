@@ -44,7 +44,7 @@ class GoodsReceiptJSONSerializer(serializers.ModelSerializer):
                   'created_by',
                   'created_at',
                   'lines')
-        read_only_fields = ('status', 'created_at')
+        read_only_fields = ('status', 'created_at', 'created_by')
 
 
 class GoodsReceiptIngestLineSerializer(serializers.Serializer):

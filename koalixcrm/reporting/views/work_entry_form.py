@@ -21,10 +21,8 @@ class WorkEntry(forms.Form):
     to select the task based on the input from the project
     """
 
-    project = forms.ModelChoiceField(
-        queryset=Project.objects.filter(reportingperiod__status__is_done=False).distinct(), required=True
-    )
-    task = forms.ModelChoiceField(queryset=Task.objects.filter(status__is_done=False), required=True)
+    project = forms.ModelChoiceField(queryset=Project.objects.none(), required=True)
+    task = forms.ModelChoiceField(queryset=Task.objects.none(), required=True)
     datetime_start = forms.SplitDateTimeField(widget=AdminSplitDateTime, required=True)
     datetime_stop = forms.SplitDateTimeField(widget=AdminSplitDateTime, required=False)
     worked_hours = forms.DecimalField(widget=NumberInput(attrs={"step": 0.1, "min": 0, "max": 24}), required=False)
@@ -37,6 +35,9 @@ class WorkEntry(forms.Form):
         self.original_from_date = self.from_date
         self.original_to_date = self.to_date
         super(WorkEntry, self).__init__(*args, **kwargs)
+        # Built per form: the managers apply the workspace of the current request.
+        self.fields["project"].queryset = Project.objects.filter(reportingperiod__status__is_done=False).distinct()
+        self.fields["task"].queryset = Task.objects.filter(status__is_done=False)
 
     @staticmethod
     def check_working_hours(cleaned_data: dict[str, Any]) -> bool:

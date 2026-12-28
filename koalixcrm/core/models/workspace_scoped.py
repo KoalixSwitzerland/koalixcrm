@@ -14,7 +14,7 @@ from koalixcrm.core.managers.workspace_aware import WorkspaceAwareManager
 class WorkspaceScopedModel(models.Model):
     workspace = models.ForeignKey(
         'core.Workspace',
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='+',
     )
 

@@ -10,3 +10,4 @@ class CustomerGroupTransformJSONSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomerGroupTransform
         fields = '__all__'
+        read_only_fields = ('workspace',)
