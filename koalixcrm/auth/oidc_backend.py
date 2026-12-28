@@ -8,13 +8,12 @@ from django.contrib.auth.models import AbstractBaseUser, Group
 from django.db import IntegrityError, transaction
 from django.http import HttpRequest
 
+from koalixcrm.core.group_namespace import OIDC_PREFIX
+
 from .oidc_utils import validate_jwt
 
 logger = logging.getLogger(__name__)
 UserModel = get_user_model()
-
-#: Namespace prefix for every group derived from an IdP claim (koalixcrm#430).
-OIDC_GROUP_PREFIX = 'oidc'
 
 
 def _sync_groups_from_provider(
@@ -74,7 +73,7 @@ def _sync_groups_from_provider(
         )
         return
 
-    namespaced_names = {f'{OIDC_GROUP_PREFIX}:{tenant.alias}:{value}' for value in provider_groups}
+    namespaced_names = {f'{OIDC_PREFIX}:{tenant.alias}:{value}' for value in provider_groups}
     existing_groups = set(user.groups.values_list('name', flat=True))
     groups_to_add = namespaced_names - existing_groups
     if not groups_to_add:

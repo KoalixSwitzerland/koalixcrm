@@ -155,10 +155,10 @@ def make_member(*workspaces: Workspace, username: str = 'member', **user_fields:
     separation of workspaces, never from a missing right.
     """
     user = User.objects.create_user(username=username, password='pw', **user_fields)
-    group = Group.objects.create(name=f'grp_{username}')
-    group.permissions.set(Permission.objects.all())
-    user.groups.add(group)
+    user.user_permissions.set(Permission.objects.all())
     for workspace in workspaces:
+        group = Group.objects.create(name=f'koalixcrm:{workspace.pk}:{username}')
+        user.groups.add(group)
         RoleInWorkspace.objects.create(group=group, workspace=workspace, role=Role.ADMIN)
     return user
 

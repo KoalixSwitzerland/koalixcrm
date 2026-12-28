@@ -217,7 +217,7 @@ class TestWorkspaceContextMiddleware:
         from koalixcrm.core.models.access import Role, RoleInWorkspace
 
         user = User.objects.create_user(username='u_single', password='pass', is_staff=True)
-        group = Group.objects.create(name='g_single')
+        group = Group.objects.create(name=f'koalixcrm:{ws_a.pk}:g_single')
         user.groups.add(group)
         RoleInWorkspace.objects.create(group=group, workspace=ws_a, role=Role.VIEWER)
 
@@ -234,10 +234,10 @@ class TestWorkspaceContextMiddleware:
         from koalixcrm.core.models.access import Role, RoleInWorkspace
 
         user = User.objects.create_user(username='u_multi', password='pass', is_staff=True)
-        group = Group.objects.create(name='g_multi')
-        user.groups.add(group)
-        RoleInWorkspace.objects.create(group=group, workspace=ws_a, role=Role.VIEWER)
-        RoleInWorkspace.objects.create(group=group, workspace=ws_b, role=Role.VIEWER)
+        for workspace in (ws_a, ws_b):
+            group = Group.objects.create(name=f'koalixcrm:{workspace.pk}:viewer')
+            user.groups.add(group)
+            RoleInWorkspace.objects.create(group=group, workspace=workspace, role=Role.VIEWER)
 
         request = self._make_request(user)
         active_in_view = self._run_middleware(request)
@@ -259,10 +259,10 @@ class TestWorkspaceContextMiddleware:
         from koalixcrm.core.models.access import Role, RoleInWorkspace
 
         user = User.objects.create_user(username='u_session', password='pass', is_staff=True)
-        group = Group.objects.create(name='g_session')
-        user.groups.add(group)
-        RoleInWorkspace.objects.create(group=group, workspace=ws_a, role=Role.VIEWER)
-        RoleInWorkspace.objects.create(group=group, workspace=ws_b, role=Role.VIEWER)
+        for workspace in (ws_a, ws_b):
+            group = Group.objects.create(name=f'koalixcrm:{workspace.pk}:viewer')
+            user.groups.add(group)
+            RoleInWorkspace.objects.create(group=group, workspace=workspace, role=Role.VIEWER)
 
         request = self._make_request(user, {'active_workspace_id': ws_b.pk})
         active_in_view = self._run_middleware(request)
@@ -414,7 +414,7 @@ class TestPDFExportProcessWorkspaceScoped:
         from koalixcrm.core.models.pdf_export_process import PDFExportProcess
 
         user = User.objects.create_user(username='u_visible', password='pass')
-        group = Group.objects.create(name='g_visible')
+        group = Group.objects.create(name=f'koalixcrm:{ws_a.pk}:g_visible')
         user.groups.add(group)
         RoleInWorkspace.objects.create(group=group, workspace=ws_a, role=Role.VIEWER)
 

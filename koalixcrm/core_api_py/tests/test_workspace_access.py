@@ -37,13 +37,13 @@ def plain_user(db):
 
 
 @pytest.fixture
-def test_group(db):
-    return Group.objects.create(name='test_group')
+def test_group(workspace):
+    return Group.objects.create(name=f'koalixcrm:{workspace.pk}:test_group')
 
 
 @pytest.fixture
-def second_group(db):
-    return Group.objects.create(name='second_group')
+def second_group(workspace):
+    return Group.objects.create(name=f'koalixcrm:{workspace.pk}:second_group')
 
 
 # ---------------------------------------------------------------------------
@@ -264,13 +264,14 @@ class TestUserWorkspaces:
         qs = user_workspaces(plain_user)
         assert workspace in qs
 
-    def test_excludes_inactive_workspaces(self, plain_user, test_group, db):
+    def test_excludes_inactive_workspaces(self, plain_user, db):
         inactive_ws = Workspace.objects.create(
             name='Inactive', color='', is_active=False
         )
-        plain_user.groups.add(test_group)
+        group = Group.objects.create(name=f'koalixcrm:{inactive_ws.pk}:viewer')
+        plain_user.groups.add(group)
         RoleInWorkspace.objects.create(
-            group=test_group, workspace=inactive_ws, role=Role.VIEWER
+            group=group, workspace=inactive_ws, role=Role.VIEWER
         )
         qs = user_workspaces(plain_user)
         assert inactive_ws not in qs
@@ -374,12 +375,13 @@ class TestWorkspaceSwitchViewHappyPath:
         assert session.get('active_workspace_id') == workspace.pk
 
     def test_switch_writes_audit_row(self, admin_user, test_group, workspace, second_workspace, client):
-        admin_user.groups.add(test_group)
+        second_group = Group.objects.create(name=f'koalixcrm:{second_workspace.pk}:viewer')
+        admin_user.groups.add(test_group, second_group)
         RoleInWorkspace.objects.create(
             group=test_group, workspace=workspace, role=Role.ADMIN
         )
         RoleInWorkspace.objects.create(
-            group=test_group, workspace=second_workspace, role=Role.VIEWER
+            group=second_group, workspace=second_workspace, role=Role.VIEWER
         )
         client.force_login(admin_user)
         # First switch: workspace

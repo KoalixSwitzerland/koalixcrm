@@ -67,7 +67,7 @@ def _grant_all_contract_model_permissions(group: Group) -> None:
 @pytest.fixture
 def member_of_a(db, workspace_a) -> User:
     user = User.objects.create_user(username='member_a', password='pw')
-    group = Group.objects.create(name='grp_a')
+    group = Group.objects.create(name=f'koalixcrm:{workspace_a.pk}:admin')
     _grant_all_contract_model_permissions(group)
     user.groups.add(group)
     RoleInWorkspace.objects.create(group=group, workspace=workspace_a, role=Role.ADMIN)
@@ -77,11 +77,11 @@ def member_of_a(db, workspace_a) -> User:
 @pytest.fixture
 def member_of_a_and_b(db, workspace_a, workspace_b) -> User:
     user = User.objects.create_user(username='member_ab', password='pw')
-    group = Group.objects.create(name='grp_ab')
-    _grant_all_contract_model_permissions(group)
-    user.groups.add(group)
-    RoleInWorkspace.objects.create(group=group, workspace=workspace_a, role=Role.ADMIN)
-    RoleInWorkspace.objects.create(group=group, workspace=workspace_b, role=Role.ADMIN)
+    for workspace in (workspace_a, workspace_b):
+        group = Group.objects.create(name=f'koalixcrm:{workspace.pk}:member_ab')
+        _grant_all_contract_model_permissions(group)
+        user.groups.add(group)
+        RoleInWorkspace.objects.create(group=group, workspace=workspace, role=Role.ADMIN)
     return user
 
 
@@ -427,7 +427,7 @@ class TestOrderingAndUnauthenticated:
         from koalixcrm.shared.permissions import WorkspaceMembershipPermission
 
         user = User.objects.create_user(username='no_rights', password='pw')
-        group = Group.objects.create(name='grp_no_rights')
+        group = Group.objects.create(name=f'koalixcrm:{workspace_a.pk}:viewer')
         user.groups.add(group)
         RoleInWorkspace.objects.create(group=group, workspace=workspace_a, role=Role.VIEWER)
         assert not user.has_perm(f'{Contract._meta.app_label}.view_contract')

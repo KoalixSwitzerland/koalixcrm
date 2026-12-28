@@ -39,7 +39,7 @@ from koalixcrm.products.models.product_family import ProductFamily
 def client_of(name, workspace):
     user = User.objects.create_user(username=name, password='pw')
     if workspace is not None:
-        group = Group.objects.create(name=name)
+        group = Group.objects.create(name=f'koalixcrm:{workspace.pk}:{name}')
         group.permissions.set(Permission.objects.all())
         user.groups.add(group)
         RoleInWorkspace.objects.create(group=group, workspace=workspace, role=Role.ADMIN)
