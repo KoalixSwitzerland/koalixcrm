@@ -1,4 +1,4 @@
-Django==5.2.20
+Django==6.1.4
 django-filebrowser==5.0.0
 olefile==0.47
 Pillow==13.0.0
