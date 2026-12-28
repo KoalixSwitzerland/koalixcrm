@@ -282,6 +282,18 @@ v2.0.0 keeps the data of every workspace apart. Do these things after the upgrad
   Do not rename your 1.14 groups. Use the new role groups and move the users to them. A new group of your own
   may hold a role too: name it `koalixcrm:<workspace id>:<name>`, and add the group, the workspace and the role
   under "Roles in Workspace".
+- **Register the service account of the workers. This step is required for every PDF.** Until then the PDF
+  service gets the answer 403 and every PDF export stays "Pending".
+
+  The user of the service account appears with the first call of the service. Start one PDF export, then run:
+
+  ```bash
+  python manage.py grant_service_account
+  ```
+
+  The command takes the user name from `CELERY_WORKER_M2M_CLIENT_ID`; you may also name the user as argument.
+  Do this once per environment. The waiting export continues when the queue delivers its message again. A role
+  or a group with permissions does not replace this step, also not the group of an earlier setup.
 - **The role decides what a group may do.** The permissions of a group with a role are set by koalixcrm and
   locked. Groups with another name keep their name and permissions, but give no rights on the data of a
   workspace.
@@ -309,7 +321,7 @@ v2.0.0 keeps the data of every workspace apart. Do these things after the upgrad
 - **Time tracking needs a role.** The page and its menu entry are offered to the roles Admin, Project Management
   and Employee only, and the user must be registered as human resource.
 - **Removed.** The setting `M2M_MICROSERVICE_GROUP_NAME` is no longer read; remove it from your environment. The
-  service account of the microservices gets its rights without a group. The command that used to create the
+  service account of the microservices gets its rights without a group, see above. The command that used to create the
   groups and their permissions is gone; `project_group_permissions` replaces it.
 - **Plugins.** An admin action that does not declare the permissions it needs is offered to superusers only, and
   so is a writing REST action without a declaration. Declare them with

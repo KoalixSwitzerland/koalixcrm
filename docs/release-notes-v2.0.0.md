@@ -61,7 +61,7 @@ Details and the table of what each role may do:
 | --- | --- | --- |
 | Celery worker and beat (image `koalixcrm_celery`) | background processing | Run the worker image; set `CELERY_BROKER_URL`, `CELERY_SQS`, `AWS_REGION` (and `SQS_ENDPOINT_URL` for ElasticMQ) |
 | Message queue: SQS (for development and test ElasticMQ) | PDF export commands and Celery | Provide the queues; set `KOALIXCRM_MICROSERVICE_SQS` and `SQS_ENDPOINT_URL` for ElasticMQ |
-| FOP/PDF service (Java, `koalixcrm-fop-service`) | every PDF output | Run the service, give it the queue and the API access; migrate your XSL templates |
+| FOP/PDF service (Java, `koalixcrm-fop-service`) | every PDF output | Run the service, give it the queue and the API access; register its service account once with `python manage.py grant_service_account` ([upgrade guide](migration-v1.14.0-to-v2.0.0.md#after-the-upgrade-roles-and-changed-behaviour)); migrate your XSL templates |
 | S3-compatible object storage | PDFs, media and document template files | Provide the buckets; set `S3_ENDPOINT_URL`, `S3_PDF_BUCKET`, `S3_MEDIA_BUCKET`, `S3_PUBLIC_ENDPOINT_URL` as needed |
 | OIDC provider | OIDC login, REST API authentication and the service account of the workers | Register clients; set `ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET`, `CELERY_WORKER_M2M_OIDC_ISSUER`, `CELERY_WORKER_M2M_CLIENT_ID`, `CELERY_WORKER_M2M_CLIENT_SECRET`, `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES`, `SITE_URL` |
 

@@ -104,6 +104,16 @@ docker compose --env-file .env.<yourname> --profile dev exec backend \
 
 Log in at `/admin/`.
 
+PDF exports need the service account of the PDF service. Its user appears with
+the first call, so start one PDF export, then run this once:
+
+```bash
+docker compose --env-file .env.<yourname> --profile dev exec backend \
+    python manage.py grant_service_account
+```
+
+Without it every PDF export stays "Pending".
+
 ---
 
 ## 6. Set the UI language
