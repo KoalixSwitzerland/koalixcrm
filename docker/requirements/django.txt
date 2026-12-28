@@ -3,7 +3,7 @@ django-filebrowser==5.0.0
 olefile==0.47
 Pillow==13.0.0
 psycopg2-binary==2.9.13
-django-grappelli==4.0.4
+django-grappelli==4.0.6
 djangorestframework==3.18.3
 drf-spectacular==0.30.0
 djangorestframework-xml==2.0.0
