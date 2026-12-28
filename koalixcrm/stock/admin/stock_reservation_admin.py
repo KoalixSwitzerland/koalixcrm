@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from django.contrib import admin, messages
 
+from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.stock.models.stock_reservation import StockReservation
 from koalixcrm.stock.services import reservation_lifecycle
@@ -22,6 +23,7 @@ class StockReservationAdmin(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     readonly_fields = ('sent_at', 'date_of_creation', 'last_modification')
     actions = ['action_mark_sent', 'action_confirm', 'action_cancel', 'action_fulfill']
 
+    @requires('stock.change_stockreservation')
     def action_mark_sent(self, request, queryset):
         for reservation in queryset:
             try:
@@ -29,14 +31,17 @@ class StockReservationAdmin(WorkspaceScopedModelAdmin, admin.ModelAdmin):
             except reservation_lifecycle.ReservationConflict as exc:
                 self.message_user(request, str(exc), level=messages.ERROR)
 
+    @requires('stock.change_stockreservation')
     def action_confirm(self, request, queryset):
         for reservation in queryset:
             reservation_lifecycle.confirm(reservation)
 
+    @requires('stock.change_stockreservation')
     def action_cancel(self, request, queryset):
         for reservation in queryset:
             reservation_lifecycle.cancel(reservation)
 
+    @requires('stock.change_stockreservation', 'stock.add_stockmovement')
     def action_fulfill(self, request, queryset):
         for reservation in queryset:
             reservation_lifecycle.fulfill(reservation)

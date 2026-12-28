@@ -8,7 +8,12 @@ from django.db.models import QuerySet
 from django.http import HttpRequest
 from django.utils.translation import gettext as _
 
-from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
+from koalixcrm.core.admin.action_permissions import requires
+from koalixcrm.core.admin.workspace_scoped_admin import (
+    OwnRowsInline,
+    WorkspaceScopedModelAdmin,
+)
+from koalixcrm.core.own_rows import restrict_to_own
 from koalixcrm.reporting.models.work import Work
 
 
@@ -42,8 +47,9 @@ class WorkAdminView(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     actions = ['delete_work', ]
 
+    @requires('reporting.delete_work')
     def delete_work(self, request: HttpRequest, queryset: QuerySet[Any]) -> None:
-        for obj in queryset:
+        for obj in restrict_to_own(queryset, request.user, 'delete'):
             if obj.reporting_period.status.is_done:
                 self.message_user(request, _("Delete is not allowed because the work"
                                              " is used in a reporting period which is marked "
@@ -55,7 +61,7 @@ class WorkAdminView(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     delete_work.short_description = _("Delete Selected Work")
 
 
-class WorkInlineAdminView(admin.TabularInline):
+class WorkInlineAdminView(OwnRowsInline, admin.TabularInline):
     model = Work
     readonly_fields = ('link_to_work',
                        'get_short_description',

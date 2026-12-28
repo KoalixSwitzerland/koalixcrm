@@ -12,6 +12,7 @@ from __future__ import annotations
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 
+from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.shared.delete_protection import CompletedProcessProtectionAdminMixin
 from koalixcrm.stock.models.production_order import ProductionOrder
@@ -38,6 +39,7 @@ class ProductionOrderAdmin(CompletedProcessProtectionAdminMixin, WorkspaceScoped
     inlines = [ProductionOrderComponentInlineAdmin]
     actions = ['action_explode_bom', 'action_release', 'action_start', 'action_cancel']
 
+    @requires('stock.change_productionorder')
     def action_explode_bom(self, request, queryset):
         for production_order in queryset:
             try:
@@ -47,6 +49,7 @@ class ProductionOrderAdmin(CompletedProcessProtectionAdminMixin, WorkspaceScoped
 
     action_explode_bom.short_description = "(Re)compute BillOfMaterialsExplosion snapshot"
 
+    @requires('stock.change_productionorder')
     def action_release(self, request, queryset):
         for production_order in queryset:
             try:
@@ -56,6 +59,7 @@ class ProductionOrderAdmin(CompletedProcessProtectionAdminMixin, WorkspaceScoped
 
     action_release.short_description = "Release selected production orders (DRAFT -> RELEASED)"
 
+    @requires('stock.change_productionorder', 'stock.add_stockreservation')
     def action_start(self, request, queryset):
         for production_order in queryset:
             try:
@@ -65,6 +69,7 @@ class ProductionOrderAdmin(CompletedProcessProtectionAdminMixin, WorkspaceScoped
 
     action_start.short_description = "Start selected production orders (reserve components)"
 
+    @requires('stock.change_productionorder', 'stock.change_stockreservation')
     def action_cancel(self, request, queryset):
         for production_order in queryset:
             try:

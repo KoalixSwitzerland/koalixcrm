@@ -15,6 +15,7 @@ from koalixcrm.contracts.admin.commercial_document_media_admin import (
 from koalixcrm.contracts.admin.commercial_document_position_admin import (
     CommercialDocumentInlinePosition,
 )
+from koalixcrm.contracts.admin.document_access_mixins import ParentRightInline
 from koalixcrm.contracts.models.commercial_document import (
     CommercialDocumentAddressAssignment,
     CommercialDocumentEmailAssignment,
@@ -24,8 +25,10 @@ from koalixcrm.contracts.models.commercial_document import (
 from koalixcrm.contracts.models.commercial_document_position import (
     CommercialDocumentPosition,
 )
+from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.core.pdf_export_messages import pdf_export_queued_message
+from koalixcrm.core.report_access import report_permissions
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -35,7 +38,7 @@ if TYPE_CHECKING:
     from koalixcrm.contracts.models.commercial_document import CommercialDocument as CommercialDocumentModel
 
 
-class CommercialDocumentTextParagraph(admin.StackedInline):
+class CommercialDocumentTextParagraph(ParentRightInline, admin.StackedInline):
     model = TextParagraphInCommercialDocument
     extra = 1
     classes = ['collapse']
@@ -47,7 +50,7 @@ class CommercialDocumentTextParagraph(admin.StackedInline):
     allow_add = True
 
 
-class CommercialDocumentPostalAddress(admin.StackedInline):
+class CommercialDocumentPostalAddress(ParentRightInline, admin.StackedInline):
     model = CommercialDocumentAddressAssignment
     extra = 1
     classes = ['collapse']
@@ -64,7 +67,7 @@ class CommercialDocumentPostalAddress(admin.StackedInline):
     allow_add = True
 
 
-class CommercialDocumentPhoneAddress(admin.TabularInline):
+class CommercialDocumentPhoneAddress(ParentRightInline, admin.TabularInline):
     model = CommercialDocumentPhoneAssignment
     extra = 1
     classes = ['collapse']
@@ -77,7 +80,7 @@ class CommercialDocumentPhoneAddress(admin.TabularInline):
     allow_add = True
 
 
-class CommercialDocumentEmailAddress(admin.TabularInline):
+class CommercialDocumentEmailAddress(ParentRightInline, admin.TabularInline):
     model = CommercialDocumentEmailAssignment
     extra = 1
     classes = ['collapse']
@@ -172,6 +175,7 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
             obj.staff = request.user
         super().save_model(request, obj, form, change)
 
+    @requires('contract_object_management.add_quotation')
     def create_quotation(self, request: HttpRequest, queryset: QuerySet[CommercialDocumentModel]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -184,6 +188,7 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     create_quotation.short_description = _("Create Quotation")
 
+    @requires('contract_object_management.add_invoice')
     def create_invoice(self, request: HttpRequest, queryset: QuerySet[CommercialDocumentModel]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -196,6 +201,7 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     create_invoice.short_description = _("Create Invoice")
 
+    @requires('contract_object_management.add_salesorder')
     def create_sales_order(self, request: HttpRequest, queryset: QuerySet[CommercialDocumentModel]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -208,6 +214,7 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     create_sales_order.short_description = _("Create Sales Order")
 
+    @requires('contract_object_management.add_despatchadvice')
     def create_despatch_advice(self, request: HttpRequest, queryset: QuerySet[CommercialDocumentModel]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -220,6 +227,7 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     create_despatch_advice.short_description = _("Create Despatch Advice")
 
+    @requires('contract_object_management.add_paymentreminder')
     def create_payment_reminder(self, request: HttpRequest, queryset: QuerySet[CommercialDocumentModel]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -232,6 +240,7 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     create_payment_reminder.short_description = _("Create Payment Reminder")
 
+    @requires('contract_object_management.add_purchaseorder')
     def create_purchase_order(self, request: HttpRequest, queryset: QuerySet[CommercialDocumentModel]) -> HttpResponse | HttpResponseRedirect | None:
         from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
         for obj in queryset:
@@ -244,6 +253,7 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
     create_purchase_order.short_description = _("Create Purchase Order")
 
+    @requires(lambda admin_: report_permissions(admin_.model))
     def create_pdf_async(self, request: HttpRequest, queryset: QuerySet[CommercialDocumentModel]) -> None:
         from koalixcrm.core.models.pdf_export_process import PDFExportProcess
         queued = 0
@@ -273,6 +283,7 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     create_pdf_async.short_description = _("Create PDF")
 
     if apps.is_installed('koalixcrm.reporting'):
+        @requires('reporting.add_project', 'reporting.add_task', 'reporting.add_generictasklink')
         def create_project(
             self, request: HttpRequest, queryset: QuerySet[CommercialDocumentModel]
         ) -> HttpResponse | HttpResponseRedirect | None:

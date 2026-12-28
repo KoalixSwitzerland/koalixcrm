@@ -12,7 +12,7 @@ from the root conftest.
 import pytest
 from django.contrib.auth.models import Group, User
 
-from koalixcrm.core.access import effective_roles, permissions_for_role, user_workspaces
+from koalixcrm.core.access import effective_roles, user_workspaces
 from koalixcrm.core.models.access import Role, RoleInWorkspace
 from koalixcrm.core.models.workspace import Workspace
 from koalixcrm.core.models.workspace_switch_event import WorkspaceSwitchEvent
@@ -103,8 +103,8 @@ class TestRoleEnum:
     def test_seven_values_present(self):
         values = set(Role.values)
         assert values == {
-            'admin', 'editor', 'viewer', 'commenter',
-            'employee', 'line_manager', 'project_manager',
+            'admin', 'sales', 'purchasing', 'warehouse', 'accounting',
+            'product_data', 'project_manager', 'employee', 'viewer',
         }
 
     def test_db_codes_are_lowercase_snake_case(self):
@@ -148,7 +148,7 @@ class TestRoleInWorkspace:
         )
         # Adding a different role on the same workspace is allowed.
         riw2 = RoleInWorkspace.objects.create(
-            group=test_group, workspace=workspace, role=Role.EDITOR
+            group=test_group, workspace=workspace, role=Role.SALES
         )
         assert riw2.pk is not None
 
@@ -174,13 +174,13 @@ class TestEffectiveRoles:
     def test_returns_workspace_level_roles(self, admin_user, test_group, workspace):
         admin_user.groups.add(test_group)
         RoleInWorkspace.objects.create(
-            group=test_group, workspace=workspace, role=Role.EDITOR
+            group=test_group, workspace=workspace, role=Role.SALES
         )
         from types import SimpleNamespace
         obj = SimpleNamespace(workspace=workspace)
 
         roles = effective_roles(admin_user, obj)
-        assert Role.EDITOR in roles
+        assert Role.SALES in roles
 
     def test_no_workspace_attr_returns_empty_set(self, plain_user):
         """Objects without .workspace gracefully return an empty set."""
@@ -296,49 +296,10 @@ class TestUserWorkspaces:
             group=test_group, workspace=workspace, role=Role.VIEWER
         )
         RoleInWorkspace.objects.create(
-            group=second_group, workspace=workspace, role=Role.EDITOR
+            group=second_group, workspace=workspace, role=Role.SALES
         )
         qs = user_workspaces(plain_user)
         assert qs.filter(pk=workspace.pk).count() == 1
-
-
-# ---------------------------------------------------------------------------
-# 6. permissions_for_role()
-# ---------------------------------------------------------------------------
-
-@pytest.mark.django_db
-class TestPermissionsForRole:
-    def test_admin_has_all_perms(self):
-        perms = permissions_for_role(Role.ADMIN)
-        assert perms == {'add', 'change', 'delete', 'view'}
-
-    def test_editor_perms(self):
-        perms = permissions_for_role(Role.EDITOR)
-        assert perms == {'add', 'change', 'view'}
-
-    def test_viewer_perms(self):
-        perms = permissions_for_role(Role.VIEWER)
-        assert perms == {'view'}
-
-    def test_commenter_perms(self):
-        perms = permissions_for_role(Role.COMMENTER)
-        assert perms == {'view'}
-
-    def test_employee_perms(self):
-        perms = permissions_for_role(Role.EMPLOYEE)
-        assert perms == {'view'}
-
-    def test_line_manager_perms(self):
-        perms = permissions_for_role(Role.LINE_MANAGER)
-        assert perms == {'add', 'change', 'view'}
-
-    def test_project_manager_perms(self):
-        perms = permissions_for_role(Role.PROJECT_MANAGER)
-        assert perms == {'add', 'change', 'view'}
-
-    def test_unknown_role_returns_empty(self):
-        perms = permissions_for_role('nonexistent')
-        assert perms == set()
 
 
 # ---------------------------------------------------------------------------

@@ -8,9 +8,8 @@ mere existence of a row for a user is the entire signal
 The point of a dedicated model is that the signal conferring the system's
 widest authority stops being a *string comparison against a group name* in a
 system where group names are partly externally sourced (see
-``koalixcrm/auth/oidc_backend.py``). ``settings.M2M_MICROSERVICE_GROUP_NAME``
-may keep carrying Django model permissions for the permission-based modules,
-but it no longer answers "is this the service account".
+``koalixcrm/auth/oidc_backend.py``). The model permissions of the service
+account are those listed under ``SYSTEM`` in the permission policies.
 
 Rows are written administratively — through the superuser-only admin or the
 ``grant_service_account`` management command — and **never** by an

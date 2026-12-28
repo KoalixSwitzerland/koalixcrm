@@ -17,11 +17,13 @@ from koalixcrm.contracts.models.commercial_document_media import (
 from koalixcrm.contracts.serializers.commercial_document_media_serializer import (
     CommercialDocumentS3MediaJSONSerializer,
 )
+from koalixcrm.contracts.views.document_row_mixin import DocumentRowViewSetMixin
 from koalixcrm.shared.permissions import ModelPermissionsWithListView
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 
 
 class CommercialDocumentMediaViewSet(
+    DocumentRowViewSetMixin,
     WorkspaceScopedViewSetMixin,
     mixins.CreateModelMixin,
     mixins.RetrieveModelMixin,

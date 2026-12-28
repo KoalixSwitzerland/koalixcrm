@@ -9,5 +9,6 @@ from koalixcrm.core.admin.service_account_grant_admin import *  # noqa: F401, F4
 from koalixcrm.core.admin.tax_admin import *  # noqa: F401, F403
 from koalixcrm.core.admin.unit_admin import *  # noqa: F401, F403
 from koalixcrm.core.admin.unit_transform_admin import *  # noqa: F401, F403
+from koalixcrm.core.admin.user_admin import *  # noqa: F401, F403
 from koalixcrm.core.admin.workspace_admin import *  # noqa: F401, F403
 from koalixcrm.core.admin.workspace_scoped_admin import *  # noqa: F401, F403

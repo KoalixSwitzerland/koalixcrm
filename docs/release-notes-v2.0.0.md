@@ -40,6 +40,21 @@ infrastructure that operators must provide. **Read "Breaking changes for operato
   the variables `SQL_ENGINE`, `SQL_DATABASE`, `SQL_USER`, `SQL_PASSWORD`, `SQL_HOST`, `SQL_PORT`, `SECRET_KEY`,
   `DJANGO_ALLOWED_HOSTS` and `DEBUG` carry over.
 
+### Roles decide the permissions (required step after the upgrade)
+
+- Every user needs a role in a workspace. Until then only superusers have any rights: the REST API answers 403
+  and the admin shows nothing. Action: after the upgrade, add your users to the role groups
+  `koalixcrm:<workspace id>:<role>` that the upgrade creates.
+- Permissions given by hand no longer give rights on the data of a workspace. A group with a role gets its
+  permissions from the role, and renaming a group to a `koalixcrm:` or `oidc:` name removes its hand-given
+  permissions at once. Action: do not rename 1.14 groups; move the users to the role groups.
+- Only superusers manage users, groups and roles.
+- Plugins: an admin action or a writing REST action without a declaration of its permissions is offered to
+  superusers only. Action: declare them.
+
+Details and the table of what each role may do:
+[upgrade guide](migration-v1.14.0-to-v2.0.0.md#after-the-upgrade-roles-and-changed-behaviour).
+
 ### New infrastructure
 
 | Service | Required for | Operator action |
@@ -48,7 +63,7 @@ infrastructure that operators must provide. **Read "Breaking changes for operato
 | Message queue: SQS (for development and test ElasticMQ) | PDF export commands and Celery | Provide the queues; set `KOALIXCRM_MICROSERVICE_SQS` and `SQS_ENDPOINT_URL` for ElasticMQ |
 | FOP/PDF service (Java, `koalixcrm-fop-service`) | every PDF output | Run the service, give it the queue and the API access; migrate your XSL templates |
 | S3-compatible object storage | PDFs, media and document template files | Provide the buckets; set `S3_ENDPOINT_URL`, `S3_PDF_BUCKET`, `S3_MEDIA_BUCKET`, `S3_PUBLIC_ENDPOINT_URL` as needed |
-| OIDC provider | OIDC login, REST API authentication and the service account of the workers | Register clients; set `ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET`, `CELERY_WORKER_M2M_OIDC_ISSUER`, `CELERY_WORKER_M2M_CLIENT_ID`, `CELERY_WORKER_M2M_CLIENT_SECRET`, `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES`, `M2M_MICROSERVICE_GROUP_NAME`, `SITE_URL` |
+| OIDC provider | OIDC login, REST API authentication and the service account of the workers | Register clients; set `ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET`, `CELERY_WORKER_M2M_OIDC_ISSUER`, `CELERY_WORKER_M2M_CLIENT_ID`, `CELERY_WORKER_M2M_CLIENT_SECRET`, `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES`, `SITE_URL` |
 
 Data is organised in **workspaces**: every REST resource lives under a workspace. Setup: see
 [Local setup with Docker Desktop](setup-local-docker-desktop.md) and [Linux server install](setup-linux-server.md);
@@ -90,11 +105,21 @@ New or changed settings keys a pip installation sets:
 - `TEMPLATES`: context processor `koalixcrm.core.context_processors.workspace_context`
 - `AUTHENTICATION_BACKENDS`, `REST_FRAMEWORK` (authentication, pagination, filters), `SPECTACULAR_SETTINGS`,
   `LOGIN_URL`
-- `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES`, `M2M_MICROSERVICE_GROUP_NAME`
+- `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES`
 - the keys of `projectsettings/settings/v2_service_settings.py`: `S3_ENDPOINT_URL`, `S3_PDF_BUCKET`,
   `S3_MEDIA_BUCKET`, `S3_PUBLIC_ENDPOINT_URL`, `PRESIGNED_DOWNLOAD_URL_EXPIRY`, `ADMIN_OIDC_ISSUER`,
   `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET`, `CELERY_WORKER_M2M_OIDC_ISSUER`,
   `CELERY_WORKER_M2M_CLIENT_ID`, `CELERY_WORKER_M2M_CLIENT_SECRET`, `SITE_URL`
+
+koalixcrm puts its backend `koalixcrm.core.auth_backends.WorkspaceRoleBackend` first in
+`AUTHENTICATION_BACKENDS`, also if your settings do not list it. The project then has at least two backends if it
+had one before, so a call of `django.contrib.auth.login()` for a user that did not come from `authenticate()` needs
+the argument `backend=`, for example `backend='django.contrib.auth.backends.ModelBackend'`. Action: check your
+code and your plugins for such calls.
+
+Use `koalixcrm.shared.renderers.BrowsableAPIRendererWithoutForms` as browsable API renderer in
+`REST_FRAMEWORK['DEFAULT_RENDERER_CLASSES']`, as `base_settings.py` does. The renderer of Django REST framework
+fills the select boxes of its HTML forms with rows that the user may not read.
 
 #### REST paths
 

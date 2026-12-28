@@ -8,6 +8,7 @@ from rest_framework import status as http_status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from koalixcrm.core.report_access import report_permissions
 from koalixcrm.reporting.models.human_resource import HumanResource
 from koalixcrm.reporting.serializers.human_resource_report_serializer import (
     HumanResourceWorkReportSerializer,
@@ -23,6 +24,7 @@ from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMix
 class HumanResourceViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
     queryset = HumanResource.objects.all()
     serializer_class = HumanResourceJSONSerializer
+    action_permissions = {'work_report_data': [lambda view: report_permissions(view.queryset.model)]}
 
     @action(detail=True, methods=['get'], url_path='work-report-data')
     def work_report_data(self, request: Any, pk: Any = None, **kwargs: Any) -> Response:

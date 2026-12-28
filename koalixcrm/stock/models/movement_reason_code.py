@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """`MovementReasonCode` — global lookup table for `StockMovement.reason_code`
-(ADR-0011). Platform-wide stable codes shipped as a fixture; tenants can add
-their own via the workspace-scoped `MovementReasonCodeExtension`."""
+(ADR-0011). Platform-wide stable codes shipped as a fixture, shared by all
+workspaces."""
 from __future__ import annotations
 
 from django.db import models

@@ -15,7 +15,7 @@ from koalixcrm.accounting.tests.factories.accounting_period_factory import Stand
 from koalixcrm.accounting.tests.factories.booking_factory import StandardBookingFactory
 from koalixcrm.shared.tests.tenant_objects import Tenant, api_client, exists, make_member, make_workspace, route_for
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('all_role_rights')]
 
 
 @pytest.fixture

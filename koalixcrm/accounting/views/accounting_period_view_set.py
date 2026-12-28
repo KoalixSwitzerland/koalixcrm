@@ -12,12 +12,14 @@ from koalixcrm.accounting.serializers.accounting_period_serializer import (
     AccountingPeriodJSONSerializer,
     AccountingPeriodReportSerializer,
 )
+from koalixcrm.core.report_access import report_permissions
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
 
 
 class AccountingPeriodViewSet(BaseModelViewSet):
     queryset = AccountingPeriod.objects.all()
     serializer_class = AccountingPeriodJSONSerializer
+    action_permissions = {'report_data': [lambda view: report_permissions(view.queryset.model)]}
 
     @action(detail=True, methods=["get"], url_path="report-data")
     def report_data(self, request: Request, pk: int | None = None, **kwargs: Any) -> Response:

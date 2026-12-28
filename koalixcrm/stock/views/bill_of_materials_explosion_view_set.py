@@ -28,6 +28,7 @@ class BillOfMaterialsExplosionViewSet(WorkspaceScopedViewSetMixin,
     # tenant" (REQ-0028 AC-6). The tenant half is injected centrally by
     # `CoreConfig.ready()`; the model half has to be declared here.
     permission_classes = [IsAuthenticated, ModelPermissionsWithListView]
+    action_permissions = {'recompute': ['stock.change_productionorder']}
 
     @action(detail=False, methods=['post'], url_path='recompute')
     def recompute(self, request):

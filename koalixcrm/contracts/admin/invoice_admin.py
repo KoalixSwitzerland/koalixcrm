@@ -14,6 +14,7 @@ from django.utils.translation import gettext as _
 
 from koalixcrm.contracts.admin.commercial_document_admin import OptionCommercialDocument
 from koalixcrm.contracts.models.invoice import Invoice
+from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.plugin import *
 
 if TYPE_CHECKING:
@@ -53,6 +54,7 @@ class OptionInvoice(OptionCommercialDocument):
             super().__init__(*args, **kwargs)
             self.fields["payment_account"].queryset = _activa_account_queryset()
 
+    @requires('accounting.add_booking')
     def register_invoice_in_accounting(self, request: HttpRequest, queryset: QuerySet[Invoice]) -> None:
         from koalixcrm.core.exceptions import (
             IncompleteInvoice,
@@ -73,6 +75,7 @@ class OptionInvoice(OptionCommercialDocument):
 
     register_invoice_in_accounting.short_description = _("Register Invoice in Accounting")
 
+    @requires('accounting.add_booking')
     def register_payment_in_accounting(
         self, request: HttpRequest, queryset: QuerySet[Invoice]
     ) -> HttpResponse | HttpResponseRedirect | None:
@@ -100,6 +103,7 @@ class OptionInvoice(OptionCommercialDocument):
 
     register_payment_in_accounting.short_description = _("Register Payment in Accounting")
 
+    @requires('contract_object_management.add_creditnote')
     def create_credit_note_from_invoice(
         self, request: HttpRequest, queryset: QuerySet[Invoice]
     ) -> HttpResponse | HttpResponseRedirect | None:

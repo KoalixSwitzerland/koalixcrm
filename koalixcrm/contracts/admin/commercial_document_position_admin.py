@@ -3,6 +3,7 @@
 from django.apps import apps
 from django.contrib import admin
 
+from koalixcrm.contracts.admin.document_access_mixins import ParentRightInline
 from koalixcrm.contracts.models.commercial_document_position import (
     CommercialDocumentPosition,
 )
@@ -27,7 +28,7 @@ def _position_fields() -> tuple[str, ...]:
     return tuple(base)
 
 
-class CommercialDocumentInlinePosition(admin.TabularInline):
+class CommercialDocumentInlinePosition(ParentRightInline, admin.TabularInline):
     model = CommercialDocumentPosition
     extra = 1
     classes = ['expand']

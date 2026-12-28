@@ -9,29 +9,56 @@ from __future__ import annotations
 from typing import Any
 
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
 
 from koalixcrm.core.group_namespace import validate_role_group_name
 
 
 class Role(models.TextChoices):
-    ADMIN           = 'admin',           _('Admin (full control)')
-    EDITOR          = 'editor',          _('Editor (edit + read)')
-    VIEWER          = 'viewer',          _('Viewer (read only)')
-    COMMENTER       = 'commenter',       _('Commenter (read + comment)')
-    EMPLOYEE        = 'employee',        _('Employee (WFS: workflow participant)')
-    LINE_MANAGER    = 'line_manager',    _('Line Manager (WFS: people management)')
-    PROJECT_MANAGER = 'project_manager', _('Project Manager (WFS: project lead)')
+    ADMIN           = 'admin',           _('Admin')
+    SALES           = 'sales',           _('Sales')
+    PURCHASING      = 'purchasing',      _('Purchasing')
+    WAREHOUSE       = 'warehouse',       _('Warehouse')
+    ACCOUNTING      = 'accounting',      _('Accounting')
+    PRODUCT_DATA    = 'product_data',    _('Product Data')
+    PROJECT_MANAGER = 'project_manager', _('Project Management')
+    EMPLOYEE        = 'employee',        _('Employee')
+    VIEWER          = 'viewer',          _('Viewer')
 
 
 class RoleInWorkspaceQuerySet(models.QuerySet):
+    """The bulk writes send no signals, so they do the work of the receivers."""
+
+    def update(self, **kwargs: Any) -> int:
+        from koalixcrm.core.auth_backends import expire_role_cache
+        from koalixcrm.core.role_projection import project_after_commit
+
+        with transaction.atomic(using=self.db):
+            before = list(self.values_list('pk', 'group_id'))
+            count = super().update(**kwargs)
+            rows = self.model._base_manager.using(self.db).filter(pk__in=[pk for pk, _group_id in before])
+            if {'group', 'group_id', 'workspace', 'workspace_id'} & kwargs.keys():
+                # Raising here rolls the update back.
+                for role_row in rows.select_related('group', 'workspace'):
+                    role_row.validate_group_name()
+            after = rows.values_list('group_id', flat=True)
+            expire_role_cache()
+            project_after_commit(*(group_id for _pk, group_id in before), *after)
+        return count
+
     def bulk_create(self, objs: Any, *args: Any, **kwargs: Any) -> list[RoleInWorkspace]:
-        """``bulk_create`` sends no signals, so the group names are checked here."""
+        from koalixcrm.core.auth_backends import expire_role_cache
+        from koalixcrm.core.role_projection import project_after_commit
+
         objs = list(objs)
         for obj in objs:
             obj.validate_group_name()
-        return super().bulk_create(objs, *args, **kwargs)
+        with transaction.atomic(using=self.db):
+            created = super().bulk_create(objs, *args, **kwargs)
+            expire_role_cache()
+            project_after_commit(*(obj.group_id for obj in objs))
+        return created
 
 
 class RoleInWorkspace(models.Model):

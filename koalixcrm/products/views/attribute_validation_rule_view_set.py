@@ -5,17 +5,20 @@ the backend is the sole writer)."""
 from __future__ import annotations
 
 from rest_framework import viewsets
+from rest_framework.permissions import IsAuthenticated
 
 from koalixcrm.products.models.attribute_validation_rule import AttributeValidationRule
 from koalixcrm.products.serializers.attribute_validation_rule_serializer import (
     AttributeValidationRuleJSONSerializer,
 )
+from koalixcrm.shared.permissions import ModelPermissionsWithListView
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 
 
 class AttributeValidationRuleViewSet(WorkspaceScopedViewSetMixin, viewsets.ReadOnlyModelViewSet):
     serializer_class = AttributeValidationRuleJSONSerializer
     queryset = AttributeValidationRule.objects.all()
+    permission_classes = [IsAuthenticated, ModelPermissionsWithListView]
 
     def get_queryset(self):
         qs = super().get_queryset()

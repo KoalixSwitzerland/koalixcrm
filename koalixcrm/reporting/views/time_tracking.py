@@ -5,6 +5,8 @@ import datetime
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.template.context_processors import csrf
@@ -23,6 +25,8 @@ from koalixcrm.reporting.views.work_entry_formset import BaseWorkEntryFormset
 
 @login_required
 def work_report(request: HttpRequest) -> HttpResponse:
+    if not request.user.has_perm('reporting.add_work'):
+        raise PermissionDenied
     try:
         human_resource = HumanResource.objects.filter(user=UserExtension.get_user_extension(request.user))
         if len(human_resource) == 0:
@@ -44,8 +48,12 @@ def work_report(request: HttpRequest) -> HttpResponse:
                         c.update(csrf(request))
                         return render(request, 'crm/admin/time_reporting.html', c)
                     else:
-                        for form in formset:
-                            form.update_work(request)
+                        # All rights before the first write, and all rows or none.
+                        if not request.user.has_perms({form.required_permission() for form in formset} - {None}):
+                            raise PermissionDenied
+                        with transaction.atomic():
+                            for form in formset:
+                                form.update_work(request)
                         messages.success(request, _('you have successfully updated your work'))
                 formset = BaseWorkEntryFormset.create_updated_formset(range_selection_form,
                                                                       human_resource)

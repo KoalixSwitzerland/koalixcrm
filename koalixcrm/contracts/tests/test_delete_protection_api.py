@@ -43,7 +43,7 @@ from koalixcrm.stock.models.choices import GoodsReceiptStatus, ProductionOrderSt
 from koalixcrm.stock.tests.factories.production_order_factory import StandardProductionOrderFactory
 from koalixcrm.stock.tests.factories.stock_movement_factory import StandardStockMovementFactory
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('all_role_rights')]
 
 
 @pytest.fixture

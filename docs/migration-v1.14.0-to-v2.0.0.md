@@ -185,7 +185,6 @@ Procedure:
 | `ADMIN_OIDC_ISSUER`, `ADMIN_OIDC_CLIENT_ID`, `ADMIN_OIDC_CLIENT_SECRET` | none | OIDC client for the admin login |
 | `CELERY_WORKER_M2M_OIDC_ISSUER`, `CELERY_WORKER_M2M_CLIENT_ID`, `CELERY_WORKER_M2M_CLIENT_SECRET` | none | machine-to-machine client of the workers |
 | `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES` | none | token validation for the REST API (audiences comma-separated) |
-| `M2M_MICROSERVICE_GROUP_NAME` | empty | name of the auth group that carries the model permissions of the service account; the account itself is named with `python manage.py grant_service_account` |
 | `SITE_URL` | empty | public base URL, used for OAuth callback URLs |
 | `KOALIXCRM_LANGUAGE_CODE` | `en-us` | UI language |
 | `SQS_ENDPOINT_URL` | none (AWS SQS) | queue endpoint; set for ElasticMQ |
@@ -249,7 +248,7 @@ and `projectsettings/urls.py` in the v2.0.0 source of this repository.
 | `MIDDLEWARE` | `koalixcrm.core.middleware.workspace_context.WorkspaceContextMiddleware` and `koalixcrm.core.middleware.timezoneMiddleware.TimezoneMiddleware` (the time zone middleware moved from `koalixcrm.crm`) |
 | `TEMPLATES` | context processor `koalixcrm.core.context_processors.workspace_context` and the directory `koalixcrm/core/templates` first in `DIRS` |
 | `REST_FRAMEWORK`, `SPECTACULAR_SETTINGS`, `AUTHENTICATION_BACKENDS`, `LOGIN_URL` | as in `base_settings.py` |
-| OIDC and service settings | `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES`, `M2M_MICROSERVICE_GROUP_NAME`, and the settings of `v2_service_settings.py` (S3, admin and worker OIDC clients, `SITE_URL`) |
+| OIDC and service settings | `OIDC_ISSUER`, `OIDC_ACCEPTED_AUDIENCES`, and the settings of `v2_service_settings.py` (S3, admin and worker OIDC clients, `SITE_URL`) |
 | `ROOT_URLCONF` | a URL configuration like `projectsettings/urls.py`: REST routes under `/<service>/api/v1/<workspace_id>/...` plus the OIDC login views |
 
 Upgrade steps:
@@ -272,21 +271,50 @@ Upgrade steps:
 
 v2.0.0 keeps the data of every workspace apart. Do these things after the upgrade:
 
-- **Give every user who is not a superuser a role.** Without a role the REST API answers 403 and the admin shows
-  no records.
-  1. Create a group, or rename a group from 1.14, to `koalixcrm:<workspace id>:<name>`, for example
-     `koalixcrm:1:admin`. The list of workspaces in the admin shows the id. Other names are refused in step 3.
-     Groups without a role keep their names.
-  2. Give the group its permissions and put the users in it.
-  3. Add the group, the workspace and the role under "Roles in Workspace".
+- **Add your users to the role groups. This step is required.** Until then only superusers have any rights: the
+  REST API answers 403 and the admin shows nothing.
 
-  A group is valid in one workspace. A user who works in two workspaces needs a group in each of them.
+  The upgrade creates one group for every role in every workspace, named `koalixcrm:<workspace id>:<role>`, for
+  example `koalixcrm:1:sales`. These groups have no members. As a superuser, open each user in the admin, add the
+  groups of the roles the user has, and tick "Staff status" if the user works in the admin. A user may hold
+  several roles; the broadest one wins. A user who works in two workspaces needs a group in each of them.
+
+  Do not rename your 1.14 groups. Use the new role groups and move the users to them. A new group of your own
+  may hold a role too: name it `koalixcrm:<workspace id>:<name>`, and add the group, the workspace and the role
+  under "Roles in Workspace".
+- **The role decides what a group may do.** The permissions of a group with a role are set by koalixcrm and
+  locked. Groups with another name keep their name and permissions, but give no rights on the data of a
+  workspace.
+
+  Renaming a group to a name that starts with `koalixcrm:` or `oidc:` removes at once the permissions that were
+  given to it by hand, also those of other applications, and before the group has any role. The group then has
+  only what its roles give, which is nothing until you give it one. A dry run cannot show this beforehand,
+  because it looks only at groups that already have such a name or a role. If you rename a group anyway, note
+  its permissions first; renaming it back does not restore them.
+
+  For the groups that already have such a name or a role, this command shows what would change:
+
+  ```bash
+  python manage.py project_group_permissions --dry-run
+  ```
+
+  Without `--dry-run` the command sets the permissions; `migrate` does the same.
+- **Only superusers manage users, groups and roles.**
 - **Groups from an identity provider need a tenant.** Skip this if you manage the groups in koalixcrm.
   1. Add an alias and the issuer under "OIDC Tenants". The issuer must be exactly the value of
      `ADMIN_OIDC_ISSUER`, otherwise no groups are taken over.
   2. Choose this tenant in the workspace.
   3. When a user logs in to the admin the next time, their groups appear as `oidc:<alias>:<name>`. Give each group
-     its permissions and a role, as in steps 2 and 3 above.
+     a role under "Roles in Workspace".
+- **Time tracking needs a role.** The page and its menu entry are offered to the roles Admin, Project Management
+  and Employee only, and the user must be registered as human resource.
+- **Removed.** The setting `M2M_MICROSERVICE_GROUP_NAME` is no longer read; remove it from your environment. The
+  service account of the microservices gets its rights without a group. The command that used to create the
+  groups and their permissions is gone; `project_group_permissions` replaces it.
+- **Plugins.** An admin action that does not declare the permissions it needs is offered to superusers only, and
+  so is a writing REST action without a declaration. Declare them with
+  `koalixcrm.core.admin.action_permissions.requires` and `action_permissions` on the view set.
+
 - **Deletes that used to cascade are refused.** A record that others depend on (for example a product used on a
   document, a currency used by a contract, or a user with documents or bookings) can no longer be deleted.
   Over REST the answer is 409, and the admin lists the blocking records. Deactivate users and workspaces
@@ -298,6 +326,43 @@ v2.0.0 keeps the data of every workspace apart. Do these things after the upgrad
   their own workspaces.
 - **New records belong to the active workspace.** This also holds for superusers. Switch the workspace on the
   admin dashboard before you add records.
+
+### What the roles may do
+
+"Edit" means create, change and delete unless the text says otherwise. "Read" means view only. A dash means no
+access. Everybody with a role reads the shared master data.
+
+| Area | Admin | Sales | Purchasing | Warehouse | Accounting | Product Data | Project Management | Employee | Viewer |
+|---|---|---|---|---|---|---|---|---|---|
+| Contacts | edit | create, change | create, change | read | create, change | read | read | - | read |
+| Assignments of addresses, emails, phones, roles and memberships (who may also delete them) | edit | edit | edit | read | edit | read | read | - | read |
+| Payment terms (billing cycles) | edit | read | read | - | create, change | - | - | - | read |
+| Contracts | edit | create, change | create, change | read | read | - | read | - | read |
+| Quotations, sales orders | edit | create, change | read | read | read | - | read | - | read |
+| Despatch advices | edit | create, change | read | create, change | read | - | read | - | read |
+| Invoices | edit | create, change | read | - | create, change | - | read | - | read |
+| Credit notes, payment reminders | edit | read | - | - | create, change | - | - | - | read |
+| Purchase orders | edit | - | create, change | read | read | - | - | - | - |
+| Products | edit | read | read | read | read | edit details, create and change products | read | - | read |
+| Sales prices | edit | read | read | - | read | edit | read | - | read |
+| Purchase prices and suppliers | edit | - | edit | read | read | read | - | - | - |
+| Attribute sets, groups, definitions and validation rules | edit | read | read | read | - | read | - | - | read |
+| Unit and currency conversion factors | edit | read | read | read | read | edit | read | - | read |
+| Stock | edit (movements: create) | read, change reservations | read | create, change | read | read locations and stock levels | - | - | read |
+| Projects, tasks, reporting periods | edit | read | - | - | read | - | create, change | read | read |
+| Estimations and agreements | edit | - | - | - | read | - | edit | - | - |
+| Links of projects and tasks | edit | read | - | - | read | - | edit | read | read |
+| Working times | edit | - | - | - | read | - | create, change | own only | - |
+| People and hourly rates, costs | edit | - | - | - | read | - | read | - | - |
+| Subscriptions | edit | create, change | - | - | read | - | - | - | read |
+| Subscription events | edit | edit | - | - | read | - | - | - | read |
+| Subscription types | read | read | read | read | read | read | read | read | read |
+| Document templates | edit | read | read | read | read | - | read | - | read |
+| User profiles (user extensions and their addresses, emails, phones) | edit | - | - | - | - | - | - | - | - |
+| PDF jobs | read all | own | own | own | own | - | own | - | own |
+
+No role has rights on accounting (accounts, bookings, accounting periods); only superusers do. Workspaces and
+identity providers are managed by superusers only.
 
 ## Verify the upgrade
 

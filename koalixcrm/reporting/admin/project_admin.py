@@ -9,8 +9,10 @@ from django.forms import ModelForm
 from django.http import HttpRequest
 from django.utils.translation import gettext as _
 
+from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.core.pdf_export_messages import pdf_export_queued_message
+from koalixcrm.core.report_access import report_permissions
 from koalixcrm.reporting.admin.generic_project_link_admin import (
     GenericLinkInlineAdminView,
 )
@@ -18,10 +20,11 @@ from koalixcrm.reporting.admin.reporting_period_admin import (
     ReportingPeriodInlineAdminView,
 )
 from koalixcrm.reporting.admin.task_admin import TaskInlineAdminView
+from koalixcrm.reporting.costs import HidesCostsAdmin
 from koalixcrm.reporting.models.project import Project
 
 
-class ProjectAdminView(WorkspaceScopedModelAdmin, admin.ModelAdmin):
+class ProjectAdminView(HidesCostsAdmin, WorkspaceScopedModelAdmin, admin.ModelAdmin):
     list_display = ('id',
                     'project_name',
                     'project_manager',
@@ -61,6 +64,7 @@ class ProjectAdminView(WorkspaceScopedModelAdmin, admin.ModelAdmin):
             obj.staff = request.user
         super().save_model(request, obj, form, change)
 
+    @requires(lambda admin_: report_permissions(admin_.model))
     def create_report_pdf(self, request: HttpRequest, queryset: QuerySet[Any]) -> None:
         """Enqueue an async PDFExportProcess per selected project. The Java
         pdf-export-service picks the message up from SQS, fetches the JSON

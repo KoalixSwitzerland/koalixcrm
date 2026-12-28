@@ -9,6 +9,7 @@ from __future__ import annotations
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 
+from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.shared.delete_protection import CompletedProcessProtectionAdminMixin
 from koalixcrm.stock.models.choices import GoodsReceiptStatus
@@ -36,6 +37,7 @@ class GoodsReceiptAdmin(CompletedProcessProtectionAdminMixin, WorkspaceScopedMod
     inlines = [GoodsReceiptLineInlineAdmin]
     actions = ['action_start', 'action_confirm_lines', 'action_complete', 'action_cancel']
 
+    @requires('stock.change_goodsreceipt')
     def action_start(self, request, queryset):
         for goods_receipt in queryset:
             try:
@@ -45,6 +47,7 @@ class GoodsReceiptAdmin(CompletedProcessProtectionAdminMixin, WorkspaceScopedMod
 
     action_start.short_description = "Start selected goods receipts (DRAFT -> IN_PROGRESS)"
 
+    @requires('stock.change_goodsreceipt', 'stock.change_goodsreceiptline')
     def action_confirm_lines(self, request, queryset):
         for goods_receipt in queryset:
             for line in goods_receipt.lines.all():
@@ -55,6 +58,7 @@ class GoodsReceiptAdmin(CompletedProcessProtectionAdminMixin, WorkspaceScopedMod
 
     action_confirm_lines.short_description = "Confirm all lines (derive line_status from received_qty)"
 
+    @requires('stock.change_goodsreceipt', 'stock.add_stockmovement')
     def action_complete(self, request, queryset):
         for goods_receipt in queryset:
             try:
@@ -64,6 +68,7 @@ class GoodsReceiptAdmin(CompletedProcessProtectionAdminMixin, WorkspaceScopedMod
 
     action_complete.short_description = "Complete selected goods receipts (post StockMovements)"
 
+    @requires('stock.change_goodsreceipt')
     def action_cancel(self, request, queryset):
         for goods_receipt in queryset:
             try:

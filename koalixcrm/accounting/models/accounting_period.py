@@ -14,7 +14,9 @@ from django.utils.translation import gettext as _
 from koalixcrm.accounting.exceptions import AccountingPeriodNotFound
 from koalixcrm.accounting.models.account import Account
 from koalixcrm.accounting.models.booking import InlineBookings
+from koalixcrm.core.admin.action_permissions import ActionPermissionsMixin, requires
 from koalixcrm.core.pdf_export_messages import pdf_export_queued_message
+from koalixcrm.core.report_access import report_permissions
 
 if TYPE_CHECKING:
     from django.http import HttpRequest
@@ -144,7 +146,7 @@ class AccountingPeriodForm(forms.ModelForm):
         return self.cleaned_data
 
 
-class OptionAccountingPeriod(admin.ModelAdmin):
+class OptionAccountingPeriod(ActionPermissionsMixin, admin.ModelAdmin):
     list_display = ("title", "begin", "end", "template_set_balance_sheet", "template_profit_loss_statement")
     list_display_links = ("title", "begin", "end", "template_set_balance_sheet", "template_profit_loss_statement")
     fieldsets = (
@@ -220,11 +222,13 @@ class OptionAccountingPeriod(admin.ModelAdmin):
                 level=messages.SUCCESS,
             )
 
+    @requires(lambda admin_: report_permissions(admin_.model))
     def create_pdf_of_balance_sheet(self, request: HttpRequest, queryset: QuerySet[AccountingPeriod]) -> None:
         self._enqueue_async_pdf(request, queryset, "template_set_balance_sheet", _("Balance Sheet"))
 
     create_pdf_of_balance_sheet.short_description = _("Create PDF of Balance Sheet")
 
+    @requires(lambda admin_: report_permissions(admin_.model))
     def create_pdf_of_profit_loss_statement(self, request: HttpRequest, queryset: QuerySet[AccountingPeriod]) -> None:
         self._enqueue_async_pdf(request, queryset, "template_profit_loss_statement", _("Profit/Loss Statement"))
 

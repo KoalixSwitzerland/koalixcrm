@@ -92,6 +92,14 @@ class WorkEntry(forms.Form):
         WorkEntry.check_working_hours(cleaned_data)
         return cleaned_data
 
+    def required_permission(self) -> str | None:
+        """The right that :meth:`update_work` needs, ``None`` if it writes nothing."""
+        if not self.has_changed():
+            return None
+        if self.cleaned_data["DELETE"]:
+            return 'reporting.delete_work' if self.cleaned_data["work_id"] else None
+        return 'reporting.change_work' if self.cleaned_data["work_id"] else 'reporting.add_work'
+
     def update_work(self, request: HttpRequest) -> None:
         from django.core.exceptions import PermissionDenied
 

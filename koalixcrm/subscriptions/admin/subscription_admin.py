@@ -8,6 +8,7 @@ from django.db.models import Q
 from django.http import HttpResponseRedirect
 from django.utils.translation import gettext as _
 
+from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.admin.workspace_scoped_admin import RelationScopedModelAdmin
 from koalixcrm.subscriptions.models import *
 from koalixcrm.subscriptions.models.subscription_type import SubscriptionType
@@ -75,6 +76,7 @@ class OptionSubscription(RelationScopedModelAdmin, admin.ModelAdmin):
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     @staticmethod
+    @requires('contract_object_management.add_invoice')
     def create_invoice(queryset: Any) -> HttpResponseRedirect:
         for obj in queryset:
             invoice = obj.create_invoice()
@@ -122,6 +124,7 @@ class OptionSubscriptionType(RelationScopedModelAdmin, admin.ModelAdmin):
     )
 
 
+@requires('subscriptions.add_subscription')
 def create_subscription(a: Any, request: Any, queryset: Any) -> HttpResponseRedirect:
     for contract in queryset:
         subscription = Subscription()

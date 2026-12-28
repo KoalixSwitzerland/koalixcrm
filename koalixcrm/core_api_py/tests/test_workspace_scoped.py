@@ -48,6 +48,8 @@ from koalixcrm.shared.tests.tenant_objects import (
 )
 from koalixcrm.shared.workspace_guard import foreign_references
 
+pytestmark = pytest.mark.usefixtures('all_role_rights')
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------

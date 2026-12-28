@@ -38,7 +38,7 @@ from koalixcrm.shared.tests.tenant_objects import (
     stored,
 )
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('all_role_rights')]
 
 
 @pytest.fixture
