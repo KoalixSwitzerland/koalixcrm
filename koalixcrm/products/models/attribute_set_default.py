@@ -23,7 +23,7 @@ class AttributeSetDefault(WorkspaceScopedModel):
     )
     attribute_definition = models.ForeignKey(
         "AttributeDefinition",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Attribute Definition"),
         related_name="set_defaults",
     )

@@ -40,13 +40,13 @@ class ClassificationNode(models.Model):
     id = models.BigAutoField(primary_key=True)
     classification = models.ForeignKey(
         Classification,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Classification"),
         related_name="nodes",
     )
     parent = models.ForeignKey(
         "self",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Parent Node"),
         related_name="children",
         null=True,

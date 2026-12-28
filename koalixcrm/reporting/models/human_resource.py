@@ -13,7 +13,7 @@ from koalixcrm.reporting.models.work import Work
 
 class HumanResource(Resource):
     user = models.ForeignKey(UserExtension,
-                             on_delete=models.CASCADE,
+                             on_delete=models.PROTECT,
                              verbose_name=_("User"))
 
     def __str__(self) -> str:

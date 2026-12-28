@@ -12,6 +12,7 @@ from django import forms
 from django.contrib import admin
 from django.core.exceptions import PermissionDenied
 
+from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.stock.models.stock_movement import StockMovement
 from koalixcrm.stock.services.movement_posting import post_movement
 
@@ -34,7 +35,7 @@ class StockMovementAdminForm(forms.ModelForm):
 
 
 @admin.register(StockMovement)
-class StockMovementAdmin(admin.ModelAdmin):
+class StockMovementAdmin(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     form = StockMovementAdminForm
     list_display = ('id', 'occurred_at', 'business_step', 'variant', 'qty', 'uom',
                      'source_location', 'destination_location', 'disposition', 'owner_type')
@@ -44,23 +45,6 @@ class StockMovementAdmin(admin.ModelAdmin):
     autocomplete_fields = ('source_location', 'destination_location', 'product', 'variant',
                            'batch', 'serial_unit', 'handling_unit', 'parent_serial_unit',
                            'parent_batch', 'reason_code', 'owner_party', 'compensates')
-
-    def get_queryset(self, request):
-        qs = super().get_queryset(request)
-        if request.user.is_superuser:
-            return qs
-        active = getattr(request, 'active_workspace', None)
-        if active is not None:
-            return qs.filter(workspace=active)
-        return qs
-
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        active = getattr(request, 'active_workspace', None)
-        if active is not None:
-            related_model = db_field.related_model
-            if related_model is not None and hasattr(related_model, 'workspace'):
-                kwargs['queryset'] = related_model.objects.filter(workspace=active)
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def has_change_permission(self, request, obj=None):
         return False

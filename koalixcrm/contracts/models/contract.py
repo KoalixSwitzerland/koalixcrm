@@ -31,7 +31,7 @@ class ContractAddressAssignment(WorkspaceScopedModel):
         verbose_name=_("Contract"),
     )
     address = models.ForeignKey(
-        'contacts.Address', on_delete=models.CASCADE,
+        'contacts.Address', on_delete=models.PROTECT,
         related_name='contract_assignments',
         verbose_name=_("Address"),
     )
@@ -61,7 +61,7 @@ class ContractPhoneAssignment(WorkspaceScopedModel):
         verbose_name=_("Contract"),
     )
     phone_number = models.ForeignKey(
-        'contacts.PhoneNumber', on_delete=models.CASCADE,
+        'contacts.PhoneNumber', on_delete=models.PROTECT,
         related_name='contract_assignments',
         verbose_name=_("Phone number"),
     )
@@ -91,7 +91,7 @@ class ContractEmailAssignment(WorkspaceScopedModel):
         verbose_name=_("Contract"),
     )
     email = models.ForeignKey(
-        'contacts.PartyEmail', on_delete=models.CASCADE,
+        'contacts.PartyEmail', on_delete=models.PROTECT,
         related_name='contract_assignments',
         verbose_name=_("Email"),
     )
@@ -116,7 +116,7 @@ class ContractEmailAssignment(WorkspaceScopedModel):
 class Contract(WorkspaceScopedModel):
     id = models.BigAutoField(primary_key=True)
     staff = models.ForeignKey('auth.User',
-                              on_delete=models.CASCADE,
+                              on_delete=models.PROTECT,
                               limit_choices_to={'is_staff': True},
                               verbose_name=_("Staff"),
                               related_name="db_relcontractstaff",
@@ -136,12 +136,12 @@ class Contract(WorkspaceScopedModel):
                                        null=True,
                                        blank=True)
     default_currency = models.ForeignKey("core.Currency",
-                                         on_delete=models.CASCADE,
+                                         on_delete=models.PROTECT,
                                          verbose_name=_("Default Currency"),
                                          blank=False,
                                          null=False)
     default_template_set = models.ForeignKey("djangoUserExtension.TemplateSet",
-                                             on_delete=models.CASCADE,
+                                             on_delete=models.PROTECT,
                                              verbose_name=_("Default Template Set"),
                                              null=True,
                                              blank=True)
@@ -150,7 +150,7 @@ class Contract(WorkspaceScopedModel):
     last_modification = models.DateTimeField(verbose_name=_("Last modified"),
                                              auto_now=True)
     last_modified_by = models.ForeignKey('auth.User',
-                                         on_delete=models.CASCADE,
+                                         on_delete=models.PROTECT,
                                          limit_choices_to={'is_staff': True},
                                          verbose_name=_("Last modified by"),
                                          related_name="db_contractlstmodified")

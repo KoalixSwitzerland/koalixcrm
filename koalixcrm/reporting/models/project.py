@@ -18,7 +18,7 @@ class Project(WorkspaceScopedModel):
     id = models.BigAutoField(primary_key=True)
     project_manager = models.ForeignKey(
         "auth.User",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         limit_choices_to={"is_staff": True},
         verbose_name=_("Staff"),
         related_name="db_rel_project_staff",
@@ -28,23 +28,23 @@ class Project(WorkspaceScopedModel):
     project_name = models.CharField(verbose_name=_("Project name"), max_length=100, null=True, blank=True)
     description = models.TextField(verbose_name=_("Description"), null=True, blank=True)
     project_status = models.ForeignKey(
-        "ProjectStatus", on_delete=models.CASCADE, verbose_name=_("Project Status"), blank=True, null=True
+        "ProjectStatus", on_delete=models.PROTECT, verbose_name=_("Project Status"), blank=True, null=True
     )
     default_template_set = models.ForeignKey(
         "djangoUserExtension.TemplateSet",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Default Template Set"),
         null=True,
         blank=True,
     )
     default_currency = models.ForeignKey(
-        "core.Currency", on_delete=models.CASCADE, verbose_name=_("Default Currency"), null=False, blank=False
+        "core.Currency", on_delete=models.PROTECT, verbose_name=_("Default Currency"), null=False, blank=False
     )
     date_of_creation = models.DateTimeField(verbose_name=_("Created at"), auto_now_add=True)
     last_modification = models.DateTimeField(verbose_name=_("Last modified"), auto_now=True)
     last_modified_by = models.ForeignKey(
         "auth.User",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         limit_choices_to={"is_staff": True},
         verbose_name=_("Last modified by"),
         related_name="db_project_last_modified",

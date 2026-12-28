@@ -18,6 +18,9 @@ class CoreConfig(AppConfig):
 
         _enforce_workspace_authorization()
 
+        from koalixcrm.shared.delete_protection import answer_protected_delete_with_conflict
+        answer_protected_delete_with_conflict()
+
 
 _workspace_permission_patched = False
 

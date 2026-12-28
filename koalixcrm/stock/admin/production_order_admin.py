@@ -13,6 +13,7 @@ from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
+from koalixcrm.shared.delete_protection import CompletedProcessProtectionAdminMixin
 from koalixcrm.stock.models.production_order import ProductionOrder
 from koalixcrm.stock.models.production_order_component import ProductionOrderComponent
 from koalixcrm.stock.services import production_order_workflow
@@ -28,7 +29,7 @@ class ProductionOrderComponentInlineAdmin(admin.TabularInline):
 
 
 @admin.register(ProductionOrder)
-class ProductionOrderAdmin(WorkspaceScopedModelAdmin, admin.ModelAdmin):
+class ProductionOrderAdmin(CompletedProcessProtectionAdminMixin, WorkspaceScopedModelAdmin, admin.ModelAdmin):
     list_display = ('id', 'product', 'bill_of_materials', 'planned_qty', 'status', 'completed_at')
     list_filter = ('workspace', 'status')
     search_fields = ('product__title',)

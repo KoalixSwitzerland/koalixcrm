@@ -6,11 +6,12 @@ from __future__ import annotations
 
 from django.contrib import admin
 
+from koalixcrm.core.admin.workspace_scoped_admin import SharedMasterDataAdmin
 from koalixcrm.core.models.unit import Unit
 
 
 @admin.register(Unit)
-class UnitAdmin(admin.ModelAdmin):
+class UnitAdmin(SharedMasterDataAdmin, admin.ModelAdmin):
     list_display = ('id',
                     'description',
                     'short_name',

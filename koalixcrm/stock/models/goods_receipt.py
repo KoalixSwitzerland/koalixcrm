@@ -33,7 +33,7 @@ class GoodsReceipt(WorkspaceScopedModel):
                               default=GoodsReceiptStatus.DRAFT)
     notes = models.TextField(verbose_name=_("Notes"), null=True, blank=True)
     created_by = models.ForeignKey("auth.User",
-                                   on_delete=models.SET_NULL,
+                                   on_delete=models.PROTECT,
                                    verbose_name=_("Created By"),
                                    related_name="goods_receipts",
                                    null=True,

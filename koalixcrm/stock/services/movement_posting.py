@@ -36,6 +36,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils.translation import gettext as _
 
+from koalixcrm.shared.workspace_guard import FOREIGN_REFERENCE_MESSAGE, foreign_references
 from koalixcrm.stock.models.choices import BusinessStep, OwnerType
 
 if TYPE_CHECKING:
@@ -271,10 +272,23 @@ def post_movement(
     if existing is not None:
         return existing
 
-    product = product or variant.product
     if document is not None:
         document_type = ContentType.objects.get_for_model(document)
         document_id = document.pk
+
+    references = {
+        "variant": variant, "product": product, "source_location": source_location,
+        "destination_location": destination_location, "batch": batch, "serial_unit": serial_unit,
+        "handling_unit": handling_unit, "parent_serial_unit": parent_serial_unit,
+        "parent_batch": parent_batch, "uom": uom, "reason_code": reason_code,
+        "owner_party": owner_party, "compensates": compensates,
+        "document_type": document_type, "document_id": document_id,
+    }
+    foreign = foreign_references(StockMovement, references, workspace)
+    if foreign:
+        raise ValidationError({name: FOREIGN_REFERENCE_MESSAGE for name in foreign})
+
+    product = product or variant.product
 
     with transaction.atomic():
         movement = StockMovement(

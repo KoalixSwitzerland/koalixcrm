@@ -44,7 +44,7 @@ class TextParagraphInCommercialDocument(WorkspaceScopedModel):
 
 
 class CommercialDocument(WorkspaceScopedModel):
-    contract = models.ForeignKey("Contract", on_delete=models.CASCADE, verbose_name=_("Contract"))
+    contract = models.ForeignKey("Contract", on_delete=models.PROTECT, verbose_name=_("Contract"))
     party_reference = models.CharField(verbose_name=_("Party Reference"), max_length=100, blank=True)
     ext_business_appl_references = models.JSONField(
         verbose_name=_("External Business Application References"),
@@ -65,7 +65,7 @@ class CommercialDocument(WorkspaceScopedModel):
     )
     staff = models.ForeignKey(
         "auth.User",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         limit_choices_to={"is_staff": True},
         blank=True,
         verbose_name=_("Staff"),
@@ -73,14 +73,14 @@ class CommercialDocument(WorkspaceScopedModel):
         null=True,
     )
     currency = models.ForeignKey(
-        "core.Currency", on_delete=models.CASCADE, verbose_name=_("Currency"), blank=False, null=False
+        "core.Currency", on_delete=models.PROTECT, verbose_name=_("Currency"), blank=False, null=False
     )
     date_of_creation = models.DateTimeField(verbose_name=_("Created at"), auto_now_add=True)
     custom_date_field = models.DateField(verbose_name=_("Custom Date"), blank=True, null=True)
     last_modification = models.DateTimeField(verbose_name=_("Last modified"), auto_now=True)
     last_modified_by = models.ForeignKey(
         "auth.User",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         limit_choices_to={"is_staff": True},
         verbose_name=_("Last modified by"),
         related_name="db_lstscmodified",
@@ -89,13 +89,13 @@ class CommercialDocument(WorkspaceScopedModel):
     )
     template_set = models.ForeignKey(
         "djangoUserExtension.DocumentTemplate",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Referred Template"),
         null=True,
         blank=True,
     )
     derived_from_commercial_document = models.ForeignKey(
-        "CommercialDocument", on_delete=models.CASCADE, blank=True, null=True
+        "CommercialDocument", on_delete=models.PROTECT, blank=True, null=True
     )
     last_print_date = models.DateTimeField(verbose_name=_("Last printed"), blank=True, null=True)
 
@@ -163,7 +163,7 @@ class CommercialDocumentAddressAssignment(WorkspaceScopedModel):
     )
     address = models.ForeignKey(
         "contacts.Address",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="commercial_document_assignments",
         verbose_name=_("Address"),
     )
@@ -196,7 +196,7 @@ class CommercialDocumentPhoneAssignment(WorkspaceScopedModel):
     )
     phone_number = models.ForeignKey(
         "contacts.PhoneNumber",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="commercial_document_assignments",
         verbose_name=_("Phone number"),
     )
@@ -229,7 +229,7 @@ class CommercialDocumentEmailAssignment(WorkspaceScopedModel):
     )
     email = models.ForeignKey(
         "contacts.PartyEmail",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="commercial_document_assignments",
         verbose_name=_("Email"),
     )

@@ -11,6 +11,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.delete_protection import CompletedProcessProtectionMixin
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 from koalixcrm.stock.models.goods_receipt import GoodsReceipt
 from koalixcrm.stock.serializers.goods_receipt_serializer import (
@@ -20,9 +21,15 @@ from koalixcrm.stock.serializers.goods_receipt_serializer import (
 from koalixcrm.stock.services import goods_receipt_workflow
 
 
-class GoodsReceiptViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class GoodsReceiptViewSet(CompletedProcessProtectionMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = GoodsReceiptJSONSerializer
     queryset = GoodsReceipt.objects.all()
+
+    def _server_values(self, serializer, workspace):
+        values = super()._server_values(serializer, workspace)
+        if serializer.instance is None:
+            values['created_by'] = self.request.user
+        return values
 
     @action(detail=True, methods=['post'])
     def start(self, request, pk=None):

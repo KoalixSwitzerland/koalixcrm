@@ -51,9 +51,9 @@ class Product(WorkspaceScopedModel):
                                         max_length=32,
                                         choices=ProductLifecycleStatus.choices,
                                         default=ProductLifecycleStatus.DRAFT)
-    base_uom = models.ForeignKey("core.Unit", on_delete=models.CASCADE, verbose_name=_("Base Unit of Measure"))
+    base_uom = models.ForeignKey("core.Unit", on_delete=models.PROTECT, verbose_name=_("Base Unit of Measure"))
     tax_class = models.ForeignKey("core.Tax",
-                                  on_delete=models.CASCADE,
+                                  on_delete=models.PROTECT,
                                   verbose_name=_("Tax Class"),
                                   blank=False,
                                   null=False)
@@ -73,7 +73,7 @@ class Product(WorkspaceScopedModel):
                                          blank=True,
                                          help_text=_("ISO 3166-1 alpha-2 country code."))
     product_family = models.ForeignKey("ProductFamily",
-                                       on_delete=models.SET_NULL,
+                                       on_delete=models.PROTECT,
                                        verbose_name=_("Product Family"),
                                        related_name="products",
                                        null=True,
@@ -87,7 +87,7 @@ class Product(WorkspaceScopedModel):
     last_modification = models.DateTimeField(verbose_name=_("Last modified"),
                                              auto_now=True)
     last_modified_by = models.ForeignKey('auth.User',
-                                         on_delete=models.CASCADE,
+                                         on_delete=models.SET_NULL,
                                          limit_choices_to={'is_staff': True},
                                          verbose_name=_("Last modified by"),
                                          null=True,

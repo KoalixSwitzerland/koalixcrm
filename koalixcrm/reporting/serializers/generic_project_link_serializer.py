@@ -10,3 +10,4 @@ class GenericProjectLinkJSONSerializer(serializers.ModelSerializer):
     class Meta:
         model = GenericProjectLink
         fields = '__all__'
+        read_only_fields = ('workspace',)

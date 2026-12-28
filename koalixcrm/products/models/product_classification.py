@@ -20,7 +20,7 @@ class ProductClassification(WorkspaceScopedModel):
     )
     classification_node = models.ForeignKey(
         "ClassificationNode",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Classification Node"),
         related_name="product_classifications",
     )

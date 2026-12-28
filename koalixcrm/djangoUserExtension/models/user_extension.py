@@ -29,9 +29,9 @@ from koalixcrm.global_support_functions import xstr
 
 class UserExtension(WorkspaceScopedModel):
     id = models.BigAutoField(primary_key=True)
-    user = models.ForeignKey("auth.User", on_delete=models.CASCADE, blank=False, null=False)
-    default_template_set = models.ForeignKey("TemplateSet", on_delete=models.CASCADE)
-    default_currency = models.ForeignKey("core.Currency", on_delete=models.CASCADE)
+    user = models.ForeignKey("auth.User", on_delete=models.PROTECT, blank=False, null=False)
+    default_template_set = models.ForeignKey("TemplateSet", on_delete=models.PROTECT)
+    default_currency = models.ForeignKey("core.Currency", on_delete=models.PROTECT)
 
     @staticmethod
     def objects_to_serialize(object_to_create_pdf: Any, reference_user: AbstractBaseUser) -> list[Any]:

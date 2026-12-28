@@ -25,7 +25,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable
 
 from django.core.exceptions import ValidationError
+from django.db.models import F
 from django.utils.translation import gettext as _
+
+from koalixcrm.shared.workspace_guard import own_or_shared
 
 if TYPE_CHECKING:
     from koalixcrm.products.models.product import Product
@@ -71,6 +74,14 @@ CANONICAL_KEYS: dict[str, CanonicalKeySpec] = {
 }
 
 
+def _effective_definition(canonical_key: str, product: Product) -> Any:
+    """The workspace's own definition of ``canonical_key``, else the shared one."""
+    from koalixcrm.products.models.attribute_definition import AttributeDefinition
+
+    definitions = AttributeDefinition.objects.filter(own_or_shared(product.workspace), canonical_key=canonical_key)
+    return definitions.order_by(F("workspace").asc(nulls_last=True)).first()
+
+
 def get_canonical_value(
     canonical_key: str,
     product: Product,
@@ -89,12 +100,9 @@ def get_canonical_value(
     if spec.source == "column":
         return spec.column_accessor(product, variant)
 
-    from koalixcrm.products.models.attribute_definition import AttributeDefinition
     from koalixcrm.products.services.attribute_cascade import resolve_attribute_value
 
-    definition = AttributeDefinition.objects.filter(
-        canonical_key=canonical_key, workspace=product.workspace
-    ).first()
+    definition = _effective_definition(canonical_key, product)
     if definition is None:
         return None
     return resolve_attribute_value(product, definition, variant=variant).value
@@ -114,12 +122,9 @@ def import_canonical_value(
     imports, regardless of import recency."""
     from django.utils import timezone
 
-    from koalixcrm.products.models.attribute_definition import AttributeDefinition
     from koalixcrm.products.services.attribute_cascade import _value_model_for
 
-    definition = AttributeDefinition.objects.filter(
-        canonical_key=mapping.canonical_key, workspace=product.workspace
-    ).first()
+    definition = _effective_definition(mapping.canonical_key, product)
     if definition is None:
         raise ValidationError(
             _("No AttributeDefinition backs canonical key %(key)s in this workspace.")

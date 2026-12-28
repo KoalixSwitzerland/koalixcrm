@@ -268,6 +268,25 @@ Upgrade steps:
    unguarded expert path.
 5. Provide Celery workers, queue, object storage, PDF service and OIDC provider as in the release notes.
 
+## After the upgrade: roles and changed behaviour
+
+v2.0.0 keeps the data of every workspace apart. Do these things after the upgrade:
+
+- **Give every user who is not a superuser a role.** Put the user in a group and give the group a role in the
+  workspace ("Roles in Workspace" in the admin). Without a role the REST API answers 403 and the admin shows
+  no records.
+- **Deletes that used to cascade are refused.** A record that others depend on (for example a product used on a
+  document, a currency used by a contract, or a user with documents or bookings) can no longer be deleted.
+  Over REST the answer is 409, and the admin lists the blocking records. Deactivate users and workspaces
+  instead of deleting them.
+- **Shared master data is changed by superusers only.** Units, tax rates, currencies, classifications, movement
+  reason codes and global attribute definitions and groups are shared by all workspaces. Everybody else can
+  read them.
+- **Workspaces and roles are managed by superusers only.** Other users with the model right can read those of
+  their own workspaces.
+- **New records belong to the active workspace.** This also holds for superusers. Switch the workspace on the
+  admin dashboard before you add records.
+
 ## Verify the upgrade
 
 1. The log of the last `sync_split_migrations` run states

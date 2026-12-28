@@ -16,40 +16,40 @@ class TemplateSet(WorkspaceScopedModel):
     title = models.CharField(verbose_name=_("Title"),
                              max_length=100)
     invoice_template = models.ForeignKey("InvoiceTemplate",
-                                         on_delete=models.CASCADE,
+                                         on_delete=models.PROTECT,
                                          blank=True,
                                          null=True)
     quotation_template = models.ForeignKey("QuotationTemplate",
-                                           on_delete=models.CASCADE,
+                                           on_delete=models.PROTECT,
                                            blank=True,
                                            null=True)
     despatch_advice_template = models.ForeignKey("DespatchAdviceTemplate",
-                                                 on_delete=models.CASCADE,
+                                                 on_delete=models.PROTECT,
                                                  blank=True, null=True)
     payment_reminder_template = models.ForeignKey("PaymentReminderTemplate",
-                                                  on_delete=models.CASCADE,
+                                                  on_delete=models.PROTECT,
                                                   blank=True,
                                                   null=True)
     sales_order_template = models.ForeignKey("SalesOrderTemplate",
-                                             on_delete=models.CASCADE,
+                                             on_delete=models.PROTECT,
                                              blank=True, null=True)
     purchase_order_template = models.ForeignKey("PurchaseOrderTemplate",
-                                                on_delete=models.CASCADE,
+                                                on_delete=models.PROTECT,
                                                 blank=True,
                                                 null=True)
     profit_loss_statement_template = models.ForeignKey("ProfitLossStatementTemplate",
-                                                       on_delete=models.CASCADE,
+                                                       on_delete=models.PROTECT,
                                                        blank=True, null=True)
     balance_sheet_statement_template = models.ForeignKey("BalanceSheetTemplate",
-                                                         on_delete=models.CASCADE,
+                                                         on_delete=models.PROTECT,
                                                          blank=True,
                                                          null=True)
     monthly_project_summary_template = models.ForeignKey("MonthlyProjectSummaryTemplate",
-                                                         on_delete=models.CASCADE,
+                                                         on_delete=models.PROTECT,
                                                          blank=True,
                                                          null=True)
     work_report_template = models.ForeignKey("WorkReportTemplate",
-                                             on_delete=models.CASCADE,
+                                             on_delete=models.PROTECT,
                                              blank=True,
                                              null=True)
 

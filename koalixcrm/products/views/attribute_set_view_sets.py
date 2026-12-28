@@ -15,6 +15,7 @@ class AttributeSetViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
     queryset = AttributeSet.objects.all()
 
 
-class AttributeSetGroupViewSet(BaseModelViewSet):
+class AttributeSetGroupViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+    workspace_lookup = 'attribute_set__workspace'
     serializer_class = AttributeSetGroupJSONSerializer
     queryset = AttributeSetGroup.objects.all()

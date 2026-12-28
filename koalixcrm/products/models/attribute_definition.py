@@ -14,15 +14,19 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 
+from koalixcrm.core.managers.workspace_aware import OwnOrSharedManager
 from koalixcrm.products.models.choices import AttributeDataType, AttributeScope
+
+GLOBAL_GROUP_MESSAGE = gettext_lazy("A GLOBAL-scope attribute definition takes a GLOBAL-scope group only.")
 
 
 class AttributeDefinition(models.Model):
     id = models.BigAutoField(primary_key=True)
     workspace = models.ForeignKey(
         "core.Workspace",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Workspace"),
         related_name="+",
         null=True,
@@ -69,14 +73,38 @@ class AttributeDefinition(models.Model):
     is_required = models.BooleanField(verbose_name=_("Is Required"), default=False)
     is_multivalued = models.BooleanField(verbose_name=_("Is Multivalued"), default=False)
 
+    objects = OwnOrSharedManager()
+
     def clean(self) -> None:
         super().clean()
         if self.scope == AttributeScope.GLOBAL and self.workspace_id is not None:
             raise ValidationError(_("A GLOBAL-scope attribute definition must not carry a workspace."))
         if self.scope != AttributeScope.GLOBAL and self.workspace_id is None:
             raise ValidationError(_("A WORKSPACE-scope attribute definition requires a workspace."))
+        if self.scope == AttributeScope.GLOBAL and not self.accepts_group(self.group):
+            raise ValidationError({'group': GLOBAL_GROUP_MESSAGE})
+        if self.scope != AttributeScope.GLOBAL and self._is_global_and_used_elsewhere():
+            raise ValidationError({'scope': _(
+                "Other workspaces use this definition, so it stays GLOBAL.")})
         if self.data_type == AttributeDataType.ENUM and not self.enum_values:
             raise ValidationError(_("An enum attribute definition requires at least one enum_values entry."))
+
+    def accepts_group(self, group) -> bool:
+        """A shared definition is seen by everybody, so its group has to be shared, too."""
+        return group is None or self.scope != AttributeScope.GLOBAL or group.scope == AttributeScope.GLOBAL
+
+    def _is_global_and_used_elsewhere(self) -> bool:
+        """Whether another workspace would lose a definition it relies on."""
+        stored = type(self)._base_manager.filter(pk=self.pk, scope=AttributeScope.GLOBAL)
+        if self.pk is None or not stored.exists():
+            return False
+        # The protected relations are the values and the set defaults. The base
+        # manager sees all workspaces.
+        return any(
+            relation.related_model._base_manager.filter(**{relation.field.name: self.pk})
+            .exclude(workspace_id=self.workspace_id).exists()
+            for relation in self._meta.related_objects if relation.on_delete is models.PROTECT
+        )
 
     def __str__(self) -> str:
         return self.label

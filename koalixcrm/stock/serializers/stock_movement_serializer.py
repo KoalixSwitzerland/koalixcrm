@@ -61,23 +61,23 @@ class StockMovementPostSerializer(serializers.Serializer):
     event_type = serializers.ChoiceField(choices=StockMovement._meta.get_field('event_type').choices)
     business_step = serializers.ChoiceField(choices=StockMovement._meta.get_field('business_step').choices)
     occurred_at = serializers.DateTimeField()
-    variant = serializers.PrimaryKeyRelatedField(queryset=ProductVariant.objects.all())
+    variant = serializers.PrimaryKeyRelatedField(queryset=ProductVariant.objects)
     source_location = serializers.PrimaryKeyRelatedField(
-        queryset=Location.objects.all(), required=False, allow_null=True)
+        queryset=Location.objects, required=False, allow_null=True)
     destination_location = serializers.PrimaryKeyRelatedField(
-        queryset=Location.objects.all(), required=False, allow_null=True)
-    batch = serializers.PrimaryKeyRelatedField(queryset=Batch.objects.all(), required=False, allow_null=True)
+        queryset=Location.objects, required=False, allow_null=True)
+    batch = serializers.PrimaryKeyRelatedField(queryset=Batch.objects, required=False, allow_null=True)
     serial_unit = serializers.PrimaryKeyRelatedField(
-        queryset=SerialUnit.objects.all(), required=False, allow_null=True)
+        queryset=SerialUnit.objects, required=False, allow_null=True)
     handling_unit = serializers.PrimaryKeyRelatedField(
-        queryset=HandlingUnit.objects.all(), required=False, allow_null=True)
+        queryset=HandlingUnit.objects, required=False, allow_null=True)
     qty = serializers.DecimalField(max_digits=18, decimal_places=4, required=False, allow_null=True)
-    uom = serializers.PrimaryKeyRelatedField(queryset=Unit.objects.all(), required=False, allow_null=True)
+    uom = serializers.PrimaryKeyRelatedField(queryset=Unit.objects, required=False, allow_null=True)
     reason_code = serializers.PrimaryKeyRelatedField(
-        queryset=MovementReasonCode.objects.all(), required=False, allow_null=True)
+        queryset=MovementReasonCode.objects, required=False, allow_null=True)
     owner_type = serializers.CharField(required=False)
     owner_party = serializers.PrimaryKeyRelatedField(
-        queryset=Party.objects.all(), required=False, allow_null=True)
+        queryset=Party.objects, required=False, allow_null=True)
     disposition = serializers.CharField(required=False, allow_null=True)
     idempotency_key = serializers.UUIDField(required=False)
 

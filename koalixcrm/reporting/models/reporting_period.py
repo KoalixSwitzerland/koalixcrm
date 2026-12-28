@@ -38,7 +38,7 @@ class ReportingPeriod(WorkspaceScopedModel):
                            blank=False,
                            null=False)
     status = models.ForeignKey("ReportingPeriodStatus",
-                               on_delete=models.CASCADE,
+                               on_delete=models.PROTECT,
                                verbose_name=_("Reporting Period Status"),
                                blank=True,
                                null=True)

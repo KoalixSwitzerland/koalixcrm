@@ -10,6 +10,8 @@ contracts: the guard is injected into `APIView.check_permissions` from
 """
 from __future__ import annotations
 
+import re
+
 import pytest
 from django.contrib.auth.models import Group, Permission, User
 from rest_framework.test import APIClient
@@ -18,6 +20,14 @@ from koalixcrm.contracts.models.contract import Contract
 from koalixcrm.contracts.tests.factories.contract_factory import StandardContractFactory
 from koalixcrm.core.models.access import Role, RoleInWorkspace
 from koalixcrm.core.models.workspace import Workspace
+from koalixcrm.shared.tests.tenant_objects import (
+    GLOBAL_MODELS,
+    UNCONFINED_MODELS,
+    has_builder,
+    reaches_workspace,
+    workspace_routes,
+    workspace_url_patterns,
+)
 
 CONTRACTS_URL = '/koalixcrm_contracts/api/v1/{workspace_id}/contracts/'
 
@@ -207,8 +217,9 @@ class TestRolesInWorkspace:
 class TestGuardIsInForce:
     def test_check_permissions_is_patched(self):
         """AC-5: the guard is installed centrally, not declared per view."""
-        import koalixcrm.core.apps as core_apps
         from rest_framework.views import APIView
+
+        import koalixcrm.core.apps as core_apps
 
         assert core_apps._workspace_permission_patched is True
         assert APIView.check_permissions.__module__ == core_apps.__name__
@@ -425,3 +436,60 @@ class TestOrderingAndUnauthenticated:
 
         assert response.status_code == 403
         assert response.data['detail'] == WorkspaceMembershipPermission.message
+
+
+# ---------------------------------------------------------------------------
+# every route below a <workspace_id>
+# ---------------------------------------------------------------------------
+
+_PATTERNS = workspace_url_patterns()
+
+
+def _concrete_url(path: str, workspace: Workspace) -> str:
+    url = path.replace('<int:workspace_id>', str(workspace.pk))
+    url = re.sub(r'<(?:int:)?\w+>|\(\?P<\w+>[^)]*\)', '1', url)
+    return '/' + url.replace('^', '').replace('$', '')
+
+
+def _methods(pattern) -> list[str]:
+    actions = getattr(pattern.callback, 'actions', None)
+    if actions:
+        return sorted(actions)
+    view = pattern.callback.cls
+    return sorted(m for m in view.http_method_names if m != 'options' and m != 'head' and hasattr(view, m))
+
+
+def test_the_workspace_patterns_were_found():
+    assert len(_PATTERNS) > 100
+
+
+def test_all_workspace_routes_refuse_a_caller_without_role(db, member_of_a, workspace_b):
+    client = APIClient()
+    client.force_authenticate(user=member_of_a)
+    client.raise_request_exception = False
+    failures = []
+
+    for path, pattern in _PATTERNS:
+        url = _concrete_url(path, workspace_b)
+        answers = {method: getattr(client, method)(url).status_code for method in _methods(pattern)}
+        if set(answers.values()) != {403}:
+            failures.append(f'{url} {answers}')
+
+    assert not failures, failures
+
+
+def test_every_viewset_is_scoped_or_listed_as_global():
+    """A new view set fails here until it is either walked by the isolation
+    tests (a builder for its model) or named as shared by all workspaces."""
+    failures = []
+    for route in workspace_routes(detail=False):
+        if route.model is None:
+            failures.append(f'{route}: name the model of this view set in its queryset')
+            continue
+        name = route.model.__name__
+        if name not in GLOBAL_MODELS and not has_builder(name):
+            failures.append(f'{route}: {name} has no builder')
+        if name in GLOBAL_MODELS and reaches_workspace(route.model) and name not in UNCONFINED_MODELS:
+            failures.append(f'{route}: {name} leads to a workspace, so it cannot be global')
+
+    assert not failures, failures

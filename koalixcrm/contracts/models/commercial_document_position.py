@@ -25,12 +25,12 @@ class Position(models.Model):
                                    blank=True,
                                    null=True)
     product_type = models.ForeignKey("products.Product",
-                                     on_delete=models.CASCADE,
+                                     on_delete=models.PROTECT,
                                      verbose_name=_("Product"),
                                      blank=True,
                                      null=True)
     unit = models.ForeignKey("core.Unit",
-                             on_delete=models.CASCADE,
+                             on_delete=models.PROTECT,
                              verbose_name=_("Unit"),
                              blank=True,
                              null=True)

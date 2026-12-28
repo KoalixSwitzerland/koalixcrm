@@ -8,3 +8,4 @@ class CommercialDocumentJSONSerializer(serializers.ModelSerializer):
     class Meta:
         model = CommercialDocument
         fields = '__all__'
+        read_only_fields = ('workspace',)

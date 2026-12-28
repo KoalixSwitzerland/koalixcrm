@@ -39,6 +39,7 @@ from koalixcrm.products.services.price_resolution import resolve_price
 from koalixcrm.products.tests.factories.product_price_factory import StandardPriceFactory
 from koalixcrm.products.tests.factories.product_type_factory import StandardProductTypeFactory
 from koalixcrm.products.tests.factories.product_variant_factory import StandardProductVariantFactory
+from koalixcrm.shared.tests.tenant_objects import make_member
 
 
 @pytest.fixture
@@ -291,11 +292,15 @@ class TestCommercialDocumentAdminSaveRegression:
         document.refresh_from_db()
         _assert_calculated(document, "450.00", "36.45")
 
-    def test_add_quotation(self, admin_user, client, product):
+    @pytest.mark.parametrize("role", ["superuser", "member"])
+    def test_add_quotation(self, admin_user, client, product, role):
         """Adds no position: new position inlines fail for an unrelated reason
         (``workspace_id`` is never set on them)."""
         template = StandardQuotationFactory.create()
-        client.force_login(admin_user)
+        user = admin_user
+        if role == "member":
+            user = make_member(template.workspace, username="staff", is_staff=True)
+        client.force_login(user)
         url = reverse("admin:contract_object_management_quotation_add")
         data = _admin_post_data(client.get(url))
         data.update({

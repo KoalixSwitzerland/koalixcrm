@@ -16,9 +16,11 @@ from koalixcrm.core.serializers.pdf_export_process_serializer import (
     PDFExportProcessJSONSerializer,
 )
 from koalixcrm.shared.permissions import ModelPermissionsWithListView
+from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 
 
 class PDFExportProcessViewSet(
+    WorkspaceScopedViewSetMixin,
     mixins.RetrieveModelMixin,
     mixins.UpdateModelMixin,
     mixins.ListModelMixin,

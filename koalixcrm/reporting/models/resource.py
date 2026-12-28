@@ -9,12 +9,12 @@ from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
 
 class Resource(WorkspaceScopedModel):
     resource_manager = models.ForeignKey("ResourceManager",
-                                         on_delete=models.CASCADE,
+                                         on_delete=models.PROTECT,
                                          verbose_name=_("Manager"),
                                          blank=True,
                                          null=True)
     resource_type = models.ForeignKey("ResourceType",
-                                      on_delete=models.CASCADE,
+                                      on_delete=models.PROTECT,
                                       verbose_name=_("Resource Type"),
                                       blank=True,
                                       null=True)

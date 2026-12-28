@@ -9,8 +9,10 @@ from koalixcrm.core.serializers.currency_transform_serializer import (
     CurrencyTransformJSONSerializer,
 )
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 
 
-class CurrencyTransformViewSet(BaseModelViewSet):
+class CurrencyTransformViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+    workspace_lookup = 'product_type__workspace'
     queryset = CurrencyTransform.objects.all()
     serializer_class = CurrencyTransformJSONSerializer

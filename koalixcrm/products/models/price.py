@@ -24,11 +24,11 @@ if TYPE_CHECKING:
 
 class Price(WorkspaceScopedModel):
     unit = models.ForeignKey(Unit,
-                             on_delete=models.CASCADE,
+                             on_delete=models.PROTECT,
                              blank=False,
                              verbose_name=_("Unit"))
     currency = models.ForeignKey(Currency,
-                                 on_delete=models.CASCADE,
+                                 on_delete=models.PROTECT,
                                  verbose_name='Currency',
                                  blank=False,
                                  null=False)
