@@ -1,5 +1,5 @@
 pytest>=9.2.0
-pytest-cov>=5.0.0
+pytest-cov>=7.1.0
 pytest-django>=4.14.0
 selenium>=4.16.0
 factory_boy>=3.3.3
