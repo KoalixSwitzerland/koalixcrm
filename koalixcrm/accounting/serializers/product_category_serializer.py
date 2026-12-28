@@ -10,6 +10,7 @@ from koalixcrm.accounting.models.product_category import ProductCategory
 from koalixcrm.accounting.serializers.account_serializer import (
     OptionAccountJSONSerializer,
 )
+from koalixcrm.shared.serializer_relations import apply_update
 
 
 class ProductCategoryMinimalJSONSerializer(serializers.ModelSerializer):
@@ -54,27 +55,4 @@ class ProductCategoryJSONSerializer(serializers.ModelSerializer):
         return product_category
 
     def update(self, instance: ProductCategory, validated_data: dict[str, Any]) -> ProductCategory:
-        instance.title = validated_data.get("title", instance.title)
-
-        # Deserialize profit account
-        profit_account = validated_data.pop("profit_account")
-        if profit_account:
-            if profit_account.get("id", instance.profit_account_id):
-                instance.profit_account = Account.objects.get(id=profit_account.get("id", None))
-            else:
-                instance.profit_account = instance.profit_account_id
-        else:
-            instance.profit_account = None
-
-        # Deserialize loss account
-        loss_account = validated_data.pop("loss_account")
-        if loss_account:
-            if loss_account.get("id", instance.loss_account_id):
-                instance.loss_account = Account.objects.get(id=loss_account.get("id", None))
-            else:
-                instance.loss_account = instance.loss_account_id
-        else:
-            instance.loss_account = None
-
-        instance.save()
-        return instance
+        return apply_update(instance, validated_data, {'profit_account': Account, 'loss_account': Account})

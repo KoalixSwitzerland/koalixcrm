@@ -16,12 +16,12 @@ from koalixcrm.core.models.workspace import Workspace
 @admin.register(Workspace)
 class WorkspaceAdmin(SuperuserManagedAdmin, admin.ModelAdmin):
     workspace_lookup = 'pk'
-    list_display = ('name', 'id', 'organization', 'oidc_tenant', 'color', 'date_added')
+    list_display = ('name', 'id', 'organization', 'oidc_tenant', 'color', 'is_active', 'date_added')
     search_fields = ('name', 'organization__party_ptr__matchcode')
     readonly_fields = ('date_added', 'last_modified')
     fieldsets = (
         (None, {
-            'fields': ('name', 'organization', 'color', 'oidc_tenant'),
+            'fields': ('name', 'organization', 'color', 'oidc_tenant', 'is_active'),
         }),
         (_('Timestamps'), {
             'fields': ('date_added', 'last_modified'),

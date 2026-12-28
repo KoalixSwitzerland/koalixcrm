@@ -8,6 +8,8 @@ rule is enforced consistently regardless of caller.
 """
 from __future__ import annotations
 
+from typing import Any
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import status
 from rest_framework.decorators import action
@@ -31,7 +33,7 @@ class StockReservationViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
     }
 
     @action(detail=True, methods=['post'])
-    def mark_sent(self, request, pk=None):
+    def mark_sent(self, request, pk=None, **kwargs: Any):
         reservation = self.get_object()
         try:
             reservation_lifecycle.mark_sent(reservation)
@@ -45,7 +47,7 @@ class StockReservationViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
         return Response(self.get_serializer(reservation).data)
 
     @action(detail=True, methods=['post'])
-    def confirm(self, request, pk=None):
+    def confirm(self, request, pk=None, **kwargs: Any):
         reservation = self.get_object()
         try:
             reservation_lifecycle.confirm(reservation)
@@ -54,7 +56,7 @@ class StockReservationViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
         return Response(self.get_serializer(reservation).data)
 
     @action(detail=True, methods=['post'])
-    def cancel(self, request, pk=None):
+    def cancel(self, request, pk=None, **kwargs: Any):
         reservation = self.get_object()
         try:
             reservation_lifecycle.cancel(reservation)
@@ -63,7 +65,7 @@ class StockReservationViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
         return Response(self.get_serializer(reservation).data)
 
     @action(detail=True, methods=['post'])
-    def fulfill(self, request, pk=None):
+    def fulfill(self, request, pk=None, **kwargs: Any):
         reservation = self.get_object()
         try:
             reservation_lifecycle.fulfill(reservation)

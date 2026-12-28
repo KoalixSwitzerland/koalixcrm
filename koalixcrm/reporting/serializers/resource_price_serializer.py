@@ -12,6 +12,7 @@ from koalixcrm.core.models.unit import Unit
 from koalixcrm.core.serializers.currency_serializer import CurrencyJSONSerializer
 from koalixcrm.core.serializers.unit_serializer import OptionUnitJSONSerializer
 from koalixcrm.reporting.models.resource_price import ResourcePrice
+from koalixcrm.shared.serializer_relations import apply_update
 
 
 class OptionResourcePriceJSONSerializer(serializers.ModelSerializer):
@@ -60,17 +61,8 @@ class ResourcePricesSONSerializer(serializers.ModelSerializer):
         return resource_price
 
     def update(self, resource_price: ResourcePrice, validated_data: dict[str, Any]) -> ResourcePrice:
-        currency = validated_data.pop('currency')
-        if currency and currency.get('id'):
-            resource_price.currency = Currency.objects.get(id=currency['id'])
-        unit = validated_data.pop('unit')
-        if unit and unit.get('id'):
-            resource_price.unit = Unit.objects.get(id=unit['id'])
-        resource_price.save()
-        party_group = validated_data.pop('party_group', None)
-        if party_group and party_group.get('id'):
-            resource_price.party_group = PartyGroup.objects.get(id=party_group['id'])
-        else:
-            resource_price.party_group = None
-        resource_price.save()
-        return resource_price
+        return apply_update(resource_price, validated_data, {
+            'currency': Currency,
+            'unit': Unit,
+            'party_group': PartyGroup,
+        })

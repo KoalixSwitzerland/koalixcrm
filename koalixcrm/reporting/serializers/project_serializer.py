@@ -18,6 +18,7 @@ from koalixcrm.reporting.models.project_status import ProjectStatus
 from koalixcrm.reporting.serializers.project_status_serializer import (
     OptionProjectStatusJSONSerializer,
 )
+from koalixcrm.shared.serializer_relations import apply_update
 
 
 class OptionProjectJSONSerializer(serializers.ModelSerializer):
@@ -117,34 +118,8 @@ class ProjectJSONSerializer(serializers.ModelSerializer):
         return project
 
     def update(self, project: Project, validated_data: dict[str, Any]) -> Project:
-        # Deserialize default currency
-        default_currency = validated_data.pop('default_currency')
-        if default_currency:
-            if default_currency.get('id', None):
-                project.default_currency = Currency.objects.get(id=default_currency.get('id', None))
-            else:
-                project.default_currency = project.default_currency_id
-        else:
-            project.default_currency = None
-        # Deserialize status
-        project_status = validated_data.pop('project_status')
-        if project_status:
-            if project_status.get('id', project.project_status):
-                project.project_status = ProjectStatus.objects.get(id=project_status.get('id', None))
-            else:
-                project.project_status = project.project_status_id
-        else:
-            project.project_status = None
-        # Deserialize default template set
-        default_template_set = validated_data.pop('default_template_set')
-        if default_template_set:
-            if default_template_set.get('id', project.default_template_set):
-                project.default_template_set = TemplateSet.objects.get(id=default_template_set.get('id', None))
-            else:
-                project.default_template_set = project.default_template_set_id
-        else:
-            project.default_template_set = None
-        project.project_name = validated_data.get('project_name', project.project_name)
-        project.description = validated_data.get('description', project.description)
-        project.save()
-        return project
+        return apply_update(project, validated_data, {
+            'default_currency': Currency,
+            'project_status': ProjectStatus,
+            'default_template_set': TemplateSet,
+        })

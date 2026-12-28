@@ -283,7 +283,8 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     create_pdf_async.short_description = _("Create PDF")
 
     if apps.is_installed('koalixcrm.reporting'):
-        @requires('reporting.add_project', 'reporting.add_task', 'reporting.add_generictasklink')
+        @requires('reporting.add_project', 'reporting.add_task', 'reporting.add_generictasklink',
+                  'reporting.add_genericprojectlink')
         def create_project(
             self, request: HttpRequest, queryset: QuerySet[CommercialDocumentModel]
         ) -> HttpResponse | HttpResponseRedirect | None:

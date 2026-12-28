@@ -4,6 +4,8 @@
 synchronously (no async recompute worker exists today; org ADR-0002 §2.4)."""
 from __future__ import annotations
 
+from typing import Any
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -31,13 +33,17 @@ class BillOfMaterialsExplosionViewSet(WorkspaceScopedViewSetMixin,
     action_permissions = {'recompute': ['stock.change_productionorder']}
 
     @action(detail=False, methods=['post'], url_path='recompute')
-    def recompute(self, request):
+    def recompute(self, request, **kwargs: Any):
         from koalixcrm.products.models.bill_of_materials import BillOfMaterials
         from koalixcrm.stock.services.bom_explosion import ExplosionDepthExceeded, explode
 
         bill_of_materials_id = request.data.get('bill_of_materials')
         if bill_of_materials_id is None:
             return Response({"detail": "bill_of_materials is required."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            bill_of_materials_id = int(bill_of_materials_id)
+        except (ValueError, TypeError):
+            return Response({"detail": "bill_of_materials must be an id."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             bill_of_materials = BillOfMaterials.objects.get(pk=bill_of_materials_id)
             result = explode(bill_of_materials)

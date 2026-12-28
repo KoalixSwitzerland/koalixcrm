@@ -57,14 +57,13 @@ class UnitJSONSerializer(serializers.ModelSerializer):
         instance.description = validated_data.get('description', instance.description)
         instance.short_name = validated_data.get('short_name', instance.short_name)
 
-        parent_unit = validated_data.pop('is_a_fraction_of')
-        if parent_unit:
-            if parent_unit.get('id', instance.is_a_fraction_of_id):
-                instance.is_a_fraction_of = Unit.objects.get(id=parent_unit.get('id', None))
-            else:
-                instance.is_a_fraction_of = instance.is_a_fraction_of_id
-        else:
-            instance.is_a_fraction_of = None
+        # Left out in a partial update, the parent unit stays as it is.
+        if 'is_a_fraction_of' in validated_data:
+            parent_unit = validated_data.pop('is_a_fraction_of')
+            if not parent_unit:
+                instance.is_a_fraction_of = None
+            elif parent_unit.get('id'):
+                instance.is_a_fraction_of = Unit.objects.get(id=parent_unit['id'])
         instance.fraction_factor_to_next_higher_unit = validated_data.get('fraction_factor_to_next_higher_unit',
                                                                           instance.fraction_factor_to_next_higher_unit)
         instance.save()

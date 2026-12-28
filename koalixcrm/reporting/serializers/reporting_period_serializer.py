@@ -14,6 +14,7 @@ from koalixcrm.reporting.serializers.project_serializer import (
 from koalixcrm.reporting.serializers.reporting_period_status_serializer import (
     OptionReportingPeriodStatusJSONSerializer,
 )
+from koalixcrm.shared.serializer_relations import apply_update
 
 
 class OptionReportingPeriodJSONSerializer(serializers.ModelSerializer):
@@ -75,29 +76,7 @@ class ReportingPeriodJSONSerializer(serializers.ModelSerializer):
         return reporting_period
 
     def update(self, reporting_period: ReportingPeriod, validated_data: dict[str, Any]) -> ReportingPeriod:
-        # Deserialize project
-        project = validated_data.pop('project')
-        if project:
-            if project.get('id', reporting_period.project):
-                reporting_period.project = Project.objects.get(id=project.get('id', None))
-            else:
-                reporting_period.project = reporting_period.project_id
-        else:
-            reporting_period.project = None
-        # Deserialize status
-        status = validated_data.pop('status')
-        if status:
-            if status.get('id', reporting_period.status):
-                reporting_period.status = ReportingPeriodStatus.objects.get(id=status.get('id', None))
-            else:
-                reporting_period.status = reporting_period.status_id
-        else:
-            reporting_period.status = None
-        reporting_period.title = validated_data['title']
-        reporting_period.begin = validated_data['begin']
-        reporting_period.end = validated_data['end']
-        reporting_period.save()
-        return reporting_period
-
-
-
+        return apply_update(reporting_period, validated_data, {
+            'project': Project,
+            'status': ReportingPeriodStatus,
+        })

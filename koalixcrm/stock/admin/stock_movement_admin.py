@@ -30,8 +30,10 @@ class StockMovementAdminForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['idempotency_key'].required = False
-        self.fields['idempotency_key'].initial = uuid.uuid4
+        # The page of a posted movement is read-only and has no fields.
+        if 'idempotency_key' in self.fields:
+            self.fields['idempotency_key'].required = False
+            self.fields['idempotency_key'].initial = uuid.uuid4
 
 
 @admin.register(StockMovement)

@@ -4,6 +4,7 @@ import logging
 import urllib.parse
 from typing import Any
 
+from authlib.integrations.base_client.errors import MismatchingStateError
 from authlib.integrations.django_client import OAuth
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
@@ -11,12 +12,18 @@ from django.contrib.auth.views import LogoutView
 from django.http import HttpRequest, HttpResponse, HttpResponseBase
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils.html import format_html
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views import View
 
 logger = logging.getLogger(__name__)
 
 SUPPORTED_PROVIDERS = ['oidc']
+
+#: Marks that the browser was just sent back to the login, so that a state that
+#: never matches ends on a page instead of in a redirect loop.
+_RETRY_COOKIE = 'koalixcrm_login_retry'
+_RETRY_SECONDS = 60
 
 # Register OAuth providers
 oauth = OAuth()
@@ -189,9 +196,25 @@ class OAuthCallbackView(View):
 
             return redirect('/')
 
+        except MismatchingStateError:
+            # The callback belongs to an outdated login: an old tab, the back
+            # button, or a session that expired in the meantime.
+            logger.warning(f"OAuth callback of {provider} with an outdated state")
+            return self._back_to_login(request)
         except Exception as e:
             logger.error(f"OAuth callback error: {type(e).__name__}: {e}", exc_info=True)
             return HttpResponse(f"Authentication error: {type(e).__name__}: {e}", status=500)
+
+    def _back_to_login(self, request: HttpRequest) -> HttpResponseBase:
+        login_url = reverse('login-selection')
+        if _RETRY_COOKIE in request.COOKIES:
+            return HttpResponse(
+                format_html('The login could not be completed. <a href="{}">Log in again</a>.', login_url),
+                status=400)
+        response = redirect(login_url)
+        response.set_cookie(_RETRY_COOKIE, '1', max_age=_RETRY_SECONDS, httponly=True, samesite='Lax',
+                            secure=request.is_secure())
+        return response
 
     def _extract_user_info(self, provider: str, token_data: dict[str, Any]) -> dict[str, Any] | None:
         """Extract user info from OIDC token data."""

@@ -12,6 +12,22 @@ class TemplateSetMissing(Exception):
         return repr(self.value)
 
 
+class IncorrectUseOfAPI(Exception):
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def __str__(self) -> str:
+        return repr(self.value)
+
+
+class BillingCycleMissing(Exception):
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def __str__(self) -> str:
+        return repr(self.value)
+
+
 class TemplateMissingInTemplateSet(Exception):
     def __init__(self, value: Any) -> None:
         self.value = value
@@ -74,6 +90,20 @@ class InvoiceAlreadyRegistered(Exception):
 
     def __str__(self) -> str:
         return repr(self.value)
+
+
+class BookingNotPossible(Exception):
+    """A document cannot be booked automatically; the message says why."""
+
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def __str__(self) -> str:
+        return str(self.value)
+
+
+class ProjectNotUnique(Exception):
+    """A document is linked to more than one project."""
 
 
 class UserIsNoHumanResource(Exception):

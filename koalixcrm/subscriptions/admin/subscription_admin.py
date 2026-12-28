@@ -6,8 +6,11 @@ from typing import Any
 from django.contrib import admin
 from django.db.models import Q
 from django.http import HttpResponseRedirect
+from django.urls import reverse
 from django.utils.translation import gettext as _
 
+from koalixcrm.contracts.models.invoice import Invoice
+from koalixcrm.contracts.views.newdocument import CreateNewDocumentView
 from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.admin.workspace_scoped_admin import RelationScopedModelAdmin
 from koalixcrm.subscriptions.models import *
@@ -75,21 +78,14 @@ class OptionSubscription(RelationScopedModelAdmin, admin.ModelAdmin):
             kwargs['queryset'] = SubscriptionType.objects.filter(_types_of(active))
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
-    @staticmethod
     @requires('contract_object_management.add_invoice')
-    def create_invoice(queryset: Any) -> HttpResponseRedirect:
+    def create_invoice(self, request: Any, queryset: Any) -> HttpResponseRedirect | None:
+        response = None
         for obj in queryset:
-            invoice = obj.create_invoice()
-            response = HttpResponseRedirect('/admin/crm/invoice/' + str(invoice.id))
+            response = CreateNewDocumentView.create_new_document(
+                self, request, obj.contract, Invoice, '/admin/subscriptions/subscription/')
         return response
     create_invoice.short_description = _("Create Invoice")
-
-    @staticmethod
-    def create_quotation(queryset: Any) -> HttpResponseRedirect:
-        for obj in queryset:
-            invoice = obj.create_invoice()
-            response = HttpResponseRedirect('/admin/crm/invoice/' + str(invoice.id))
-        return response
 
     def save_model(self, request: Any, obj: Any, form: Any, change: bool) -> None:
         if change:
@@ -99,7 +95,7 @@ class OptionSubscription(RelationScopedModelAdmin, admin.ModelAdmin):
             obj.staff = request.user
         obj.save()
 
-    actions = ['create_subscription_pdf', 'create_invoice']
+    actions = ['create_invoice']
 
 
 class OptionSubscriptionType(RelationScopedModelAdmin, admin.ModelAdmin):
@@ -128,8 +124,9 @@ class OptionSubscriptionType(RelationScopedModelAdmin, admin.ModelAdmin):
 def create_subscription(a: Any, request: Any, queryset: Any) -> HttpResponseRedirect:
     for contract in queryset:
         subscription = Subscription()
-        subscription.create_subscription_from_contract(crmmodels.Contract.objects.get(id=contract.id))
-        response = HttpResponseRedirect('/admin/subscriptions/' + str(subscription.id))
+        subscription.create_subscription_from_contract(contract)
+        response = HttpResponseRedirect(
+            reverse('admin:subscriptions_subscription_change', args=[subscription.pk]))
     return response
 
 

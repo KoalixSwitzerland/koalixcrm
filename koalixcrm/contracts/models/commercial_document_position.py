@@ -139,6 +139,7 @@ class CommercialDocumentPosition(WorkspaceScopedModel, Position):
         self.last_calculated_price = calling_model.last_calculated_price
         self.last_calculated_tax = calling_model.last_calculated_tax
         self.commercial_document = attach_to_model
+        self.workspace = attach_to_model.workspace
         self.save()
 
     def __str__(self) -> str:

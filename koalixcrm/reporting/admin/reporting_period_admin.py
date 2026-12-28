@@ -4,8 +4,9 @@ from __future__ import annotations
 from typing import Any
 
 from django.contrib import admin, messages
+from django.core.exceptions import ValidationError
 from django.db.models import Model, QuerySet
-from django.forms import ModelForm
+from django.forms import BaseInlineFormSet, ModelForm
 from django.http import HttpRequest
 from django.utils.translation import gettext as _
 
@@ -103,8 +104,35 @@ class ReportingPeriodAdmin(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     create_report_pdf.short_description = _("Create Report PDF")
 
 
+class ReportingPeriodInlineForm(ReportingPeriodAdminForm):
+    """The rules of the reporting period page, for the rows of the project page."""
+
+    def clean(self) -> dict[str, Any]:
+        # Untouched rows must not block saving the project; incomplete ones
+        # are reported by their fields.
+        if self.has_changed() and all(self.cleaned_data.get(name) for name in ('project', 'begin', 'end')):
+            if self.cleaned_data['project'].pk is not None:
+                super().clean()
+        return self.cleaned_data
+
+
+class ReportingPeriodInlineFormSet(BaseInlineFormSet):
+    def clean(self) -> None:
+        """Rows submitted together are not yet stored, so compare them here."""
+        super().clean()
+        rows = [(form.has_changed(), form.cleaned_data.get('begin'), form.cleaned_data.get('end'))
+                for form in self.forms if form.cleaned_data.get('begin') and form.cleaned_data.get('end')]
+        for index, (changed, begin, end) in enumerate(rows):
+            if any((changed or other_changed) and begin < other_end and other_begin < end
+                   for other_changed, other_begin, other_end in rows[index + 1:]):
+                raise ValidationError(_('The reporting periods overlap each other.'))
+
+
 class ReportingPeriodInlineAdminView(admin.TabularInline):
     model = ReportingPeriod
+    form = ReportingPeriodInlineForm
+    formset = ReportingPeriodInlineFormSet
+    extra = 0
     fieldsets = (
         (_('ReportingPeriod'), {
             'fields': ('project',
@@ -116,7 +144,8 @@ class ReportingPeriodInlineAdminView(admin.TabularInline):
     )
 
     def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:
-        return False
+        # The rules of a period need a project that exists.
+        return obj is not None and super().has_add_permission(request, obj)
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False

@@ -108,6 +108,8 @@ class Work(WorkspaceScopedModel):
             raise ValidationError('Please either set the start, stop time or worked hours (not both)', code='invalid')
         elif self.start_stop_pattern_start_missing() or self.start_stop_pattern_stop_missing():
             raise ValidationError('Set start and stop time', code='invalid')
+        elif self.start_stop_pattern_complete() and self.stop_time < self.start_time:
+            raise ValidationError('The stop time must not be before the start time', code='invalid')
         return True
 
     def clean(self) -> Any:
@@ -116,7 +118,7 @@ class Work(WorkspaceScopedModel):
         return cleaned_data
 
     def confirmed(self) -> bool:
-        return self.reporting_period.status.is_done
+        return bool(self.reporting_period.status and self.reporting_period.status.is_done)
     confirmed.short_description = _("Confirmed")
     confirmed.tags = True
 

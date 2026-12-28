@@ -15,6 +15,7 @@ from koalixcrm.reporting.serializers.project_serializer import (
 from koalixcrm.reporting.serializers.task_status_serializer import (
     OptionTaskStatusJSONSerializer,
 )
+from koalixcrm.shared.serializer_relations import apply_update
 
 
 class OptionTaskJSONSerializer(serializers.ModelSerializer):
@@ -90,26 +91,4 @@ class TaskJSONSerializer(serializers.ModelSerializer):
         return task
 
     def update(self, task: Task, validated_data: dict[str, Any]) -> Task:
-        # Deserialize project
-        project = validated_data.pop('project')
-        if project:
-            if project.get('id', task.project):
-                task.project = Project.objects.get(id=project.get('id', None))
-            else:
-                task.project = task.project_id
-        else:
-            task.project = None
-        # Deserialize status
-        status = validated_data.pop('status')
-        if status:
-            if status.get('id', task.status):
-                task.status = TaskStatus.objects.get(id=status.get('id', None))
-            else:
-                task.status = task.status_id
-        else:
-            task.status = None
-        task.title = validated_data['title']
-        task.description = validated_data['description']
-        task.last_status_change = validated_data['last_status_change']
-        task.save()
-        return task
+        return apply_update(task, validated_data, {'project': Project, 'status': TaskStatus})

@@ -48,6 +48,13 @@ class CreateNewDocumentView:
                                             new_document.__class__.__name__.lower()+
                                             '/'+
                                             str(new_document.id))
+        except BillingCycleMissing:
+            party = calling_model.buyer_party if isinstance(calling_model, Contract) else calling_model.party
+            calling_model_admin.message_user(
+                request,
+                _("%(party)s has no billing cycle. Set one on the party first.") % {"party": party or "-"},
+                level=messages.ERROR)
+            response = HttpResponseRedirect(request.get_full_path())
         except (TemplateSetMissingInContract, TemplateMissingInTemplateSet) as e:
             if isinstance(calling_model, Contract):
                 contract = calling_model
