@@ -93,6 +93,12 @@ class CeleryWorkerM2MAuthentication(BaseAuthentication):
             if not user.is_active:
                 raise AuthenticationFailed('This service account is disabled.')
 
+            from koalixcrm.core.auth_backends import is_cached_service_account
+            if not is_cached_service_account(user):
+                logger.warning(
+                    "The user %s of the service has no service account grant, so most of its calls are "
+                    "refused and PDF exports stay pending. Run: manage.py grant_service_account", client_id)
+
             # WorkspaceContextMiddleware runs before DRF auth, so it sees
             # AnonymousUser on M2M requests and leaves active_workspace=None.
             # Fix it up here now that we know the authenticated service user,
