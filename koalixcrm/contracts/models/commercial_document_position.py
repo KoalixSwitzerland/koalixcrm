@@ -6,7 +6,7 @@ from typing import Any
 from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.utils.translation import gettext as _
 
 from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
@@ -63,6 +63,16 @@ class Position(models.Model):
                                               verbose_name=_("Last Calculated Tax"),
                                               blank=True,
                                               null=True)
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        # The lock of booked documents asks and writes in one transaction.
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> Any:
+        # Django deletes without a savepoint; a refusal would break the surrounding transaction.
+        with transaction.atomic():
+            return super().delete(*args, **kwargs)
 
     def clean(self) -> None:
         super().clean()

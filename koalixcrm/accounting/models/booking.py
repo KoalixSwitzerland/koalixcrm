@@ -3,11 +3,11 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.contrib import admin
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.utils.translation import gettext as _
 
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
@@ -74,6 +74,19 @@ class Booking(WorkspaceScopedModel):
         related_name="db_booking_lstmodified",
     )
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        # The lock of bookings of documents asks and writes in one transaction.
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> Any:
+        # Django deletes without a savepoint; a refusal would break the surrounding transaction.
+        with transaction.atomic():
+            return super().delete(*args, **kwargs)
+
+    def is_of_a_document(self) -> bool:
+        return self.booking_reference_id is not None or self.credit_note_reference_id is not None
+
     def booking_date_only(self) -> date:
         return self.booking_date.date()
 
@@ -115,8 +128,24 @@ class OptionBooking(WorkspaceScopedModelAdmin, admin.ModelAdmin):
             },
         ),
     )
-    readonly_fields = ("credit_note_reference", "entry_kind")
+    # Only the booking of a document, a payment or a refund sets the reference.
+    readonly_fields = ("booking_reference", "credit_note_reference", "entry_kind")
     save_as = True
+
+    def has_change_permission(self, request: HttpRequest, obj: Booking | None = None) -> bool:
+        if obj is not None and obj.is_of_a_document():
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request: HttpRequest, obj: Booking | None = None) -> bool:
+        if obj is not None and obj.is_of_a_document():
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def get_deleted_objects(self, objs: Any, request: HttpRequest) -> tuple:
+        deleted, counts, rights_needed, protected = super().get_deleted_objects(objs, request)
+        protected = [*protected, *(str(booking) for booking in objs if booking.is_of_a_document())]
+        return deleted, counts, rights_needed, protected
 
     def save_model(self, request: HttpRequest, obj: Booking, form: ModelForm, change: bool) -> None:
         if change:
@@ -128,8 +157,10 @@ class OptionBooking(WorkspaceScopedModelAdmin, admin.ModelAdmin):
 
 
 class InlineBookings(admin.TabularInline):
+    """The bookings of a period, to look at."""
+
     model = Booking
-    extra = 1
+    extra = 0
     classes = ["collapse"]
     fieldsets = (
         (
@@ -143,8 +174,20 @@ class InlineBookings(admin.TabularInline):
                     "booking_date",
                     "staff",
                     "booking_reference",
+                    "credit_note_reference",
+                    "entry_kind",
                 )
             },
         ),
     )
+    readonly_fields = ("credit_note_reference", "entry_kind")
     allow_add = False
+
+    def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False

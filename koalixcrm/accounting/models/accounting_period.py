@@ -14,8 +14,8 @@ from django.utils.translation import gettext as _
 from koalixcrm.accounting.exceptions import AccountingPeriodNotFound
 from koalixcrm.accounting.models.account import Account
 from koalixcrm.accounting.models.booking import InlineBookings
-from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.core.admin.action_permissions import requires
+from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
 from koalixcrm.core.pdf_export_messages import pdf_export_queued_message
 from koalixcrm.core.report_access import report_permissions
@@ -23,7 +23,6 @@ from koalixcrm.core.report_access import report_permissions
 if TYPE_CHECKING:
     from django.http import HttpRequest
 
-    from koalixcrm.core.models.workspace import Workspace
 
 
 class AccountingPeriod(WorkspaceScopedModel):
@@ -72,16 +71,18 @@ class AccountingPeriod(WorkspaceScopedModel):
         return Account._base_manager.filter(workspace=self.workspace_id, account_type=account_type)
 
     @staticmethod
-    def get_current_valid_accounting_period(workspace: Workspace) -> AccountingPeriod:
-        """The accounting period of ``workspace`` that covers today.
+    def covering(workspace_id: int, day: date) -> AccountingPeriod:
+        """The one accounting period of the workspace that covers ``day``.
 
         Raises:
-          AccountingPeriodNotFound when there is none"""
-        period = AccountingPeriod._base_manager.filter(
-            workspace=workspace, begin__lte=date.today(), end__gte=date.today()).order_by("pk").first()
-        if period is None:
-            raise AccountingPeriodNotFound("The accounting period was not found")
-        return period
+          AccountingPeriodNotFound when there is none or more than one"""
+        periods = list(AccountingPeriod._base_manager.filter(
+            workspace=workspace_id, begin__lte=day, end__gte=day)[:2])
+        if len(periods) != 1:
+            text = _("More than one accounting period covers %(day)s.") if periods \
+                else _("No accounting period covers %(day)s.")
+            raise AccountingPeriodNotFound(text % {"day": day})
+        return periods[0]
 
     def get_all_prior_accounting_periods(self) -> list[AccountingPeriod]:
         """The periods of the same workspace that end before this one begins.
@@ -141,16 +142,6 @@ class OptionAccountingPeriod(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     save_as = True
 
     form = AccountingPeriodForm
-
-    def save_formset(self, request: HttpRequest, form: Any, formset: Any, change: bool) -> None:
-        instances = formset.save(commit=False)
-        for instance in instances:
-            if change:
-                instance.last_modified_by = request.user
-            else:
-                instance.last_modified_by = request.user
-                instance.staff = request.user
-            instance.save()
 
     def _enqueue_async_pdf(
         self,

@@ -132,9 +132,14 @@ Action: change the URLs of your clients.
 
 - Accounting data belongs to a workspace; sums and reports count one workspace only. Action: check the books after
   the upgrade ([upgrade guide](migration-v1.14.0-to-v2.0.0.md#accounting-is-kept-per-workspace)).
-- The roles Admin (read) and Accounting (edit) give access to accounting.
+- The roles Admin (edit) and Accounting (create and change) give access to accounting.
 - Credit notes have their own document template. Action: create one and enter it in your template sets.
 - REST: the document references of a booking are IDs and, like `entry_kind`, read only.
+- Invoices with tax, credit notes and refunds can be booked. Action: set the booking currency of every workspace
+  and the passiva account of every tax rate ([upgrade guide](migration-v1.14.0-to-v2.0.0.md#booking-documents)).
+- Booked documents and their bookings can no longer be changed; REST answers 409.
+- Plugins: the booking methods of invoices and credit notes are gone; use
+  `koalixcrm.accounting.document_booking`.
 - `koalixcrm.accounting` requires `core`, `djangoUserExtension`, `contracts` and `products`. Action (pip
   installations): decide before the first `migrate` whether you install it
   ([optional apps](architecture/optional_apps.md#accounting-is-chosen-before-the-first-migrate)).

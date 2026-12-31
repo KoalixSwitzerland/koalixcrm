@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-REST answers to a refused delete: 409 instead of a server error.
+REST answers to a refused delete or change: 409 instead of a server error.
 
 Only the kinds and numbers of the blocking rows are reported. The rows can
 belong to another workspace, so none of their values may be in the answer.
@@ -14,6 +14,8 @@ from django.utils.translation import gettext as _
 from rest_framework import status
 from rest_framework.exceptions import APIException
 from rest_framework.views import APIView
+
+from koalixcrm.core.exceptions import RecordLocked
 
 
 class Conflict(APIException):
@@ -52,6 +54,8 @@ def answer_protected_delete_with_conflict() -> None:
     def handle_exception(self, exc):
         if isinstance(exc, ProtectedError):
             exc = ProtectedRowConflict(exc)
+        elif isinstance(exc, RecordLocked):
+            exc = Conflict(str(exc))
         return previous_handle_exception(self, exc)
 
     APIView.handle_exception = handle_exception

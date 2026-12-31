@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import TYPE_CHECKING
 
 from django.db import models
 from django.utils.html import format_html
@@ -12,9 +11,6 @@ from koalixcrm.contracts.models.commercial_document import CommercialDocument
 from koalixcrm.core.const.status import *
 from koalixcrm.core.exceptions import *
 from koalixcrm.global_support_functions import limit_string_length
-
-if TYPE_CHECKING:
-    from django.http import HttpRequest
 
 
 class CreditNote(CommercialDocument):
@@ -59,12 +55,6 @@ class CreditNote(CommercialDocument):
         self.save()
         self.attach_commercial_document_positions(calling_model)
         self.attach_text_paragraphs()
-
-    def register_credit_note_in_accounting(self, request: HttpRequest) -> None:
-        """A booking can only refer to an invoice, so a booked credit note could not
-        be recognised again and nothing would keep it from being booked twice."""
-        raise BookingNotPossible(_("A credit note cannot be booked automatically yet, because a booking can "
-                                   "only refer to an invoice. Book it by hand."))
 
     def __str__(self) -> str:
         return (

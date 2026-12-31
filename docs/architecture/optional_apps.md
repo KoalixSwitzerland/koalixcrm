@@ -116,7 +116,7 @@ Rows are *hosts*, columns are *peers*. `R` = required peer (startup check),
 |----------------------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | core                 | —   | —   | —   | —   | —   | —   | —   | —   |
 | contacts             | R   | —   | —   | —   | —   | —   | —   | —   |
-| contracts            | R   | R   | —   | O   | O   | O   | —   | —   |
+| contracts            | R   | R   | —   | O   | O   | —   | —   | —   |
 | djangoUserExtension  | R   | R   | —   | —   | —   | —   | O   | —   |
 | products             | R   | —   | —   | —   | —   | O   | —   | —   |
 | accounting           | R   | —   | R   | R   | R   | —   | —   | —   |
@@ -131,9 +131,6 @@ Rows are *hosts*, columns are *peers*. `R` = required peer (startup check),
   hides the product/tax selectors.
 - `contracts → djangoUserExtension`: PDF template resolution. When absent,
   PDF export is disabled (no template set to dispatch).
-- `contracts → accounting`: booking of invoices, registering of payments and
-  the booking actions of credit notes are offered only when `accounting` is
-  installed.
 - `products → accounting`: the accounting product category of a product and the
   accounts of a tax rate are rows of `accounting`; `products` and `core` hold no
   field for them.
@@ -148,6 +145,11 @@ depend on those of `accounting` only when the app is installed, so both
 kinds of installation get a consistent migration history. Adding the app to
 a database that was migrated without it, or removing it from one that was
 migrated with it, is not supported.
+
+`contracts` does not know `accounting`. The accounting app adds the booking
+actions to the admin of invoices and credit notes, and registers with
+`koalixcrm.contracts.booked` the answer to "is this document booked", on which
+`contracts` locks booked documents. Without the app, no document is booked.
 
 ## Component diagram
 
@@ -178,7 +180,6 @@ graph LR
     contracts_ -. optional .-> djuserext
     products   -. optional .-> accounting
     djuserext  -. optional .-> reporting
-    contracts_ -. optional .-> accounting
 
     accounting    -- required --> core
     accounting    -- required --> djuserext

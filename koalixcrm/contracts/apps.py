@@ -15,3 +15,4 @@ class ContractObjectManagementConfig(AppConfig):
     def ready(self) -> None:
         from koalixcrm.core.app_checks import register_peer_check
         register_peer_check(self)
+        from koalixcrm.contracts.signals import booked_lock  # noqa: F401
