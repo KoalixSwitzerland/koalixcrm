@@ -34,7 +34,7 @@ def setup(db):
         workspace=workspace, title='PL', xsl_file='xsl/pl.xsl',
     )
     period = AccountingPeriod.objects.create(
-        title='FY 2018', begin='2018-01-01', end='2018-12-31',
+        workspace=workspace, title='FY 2018', begin='2018-01-01', end='2018-12-31',
         template_set_balance_sheet=bs_template,
         template_profit_loss_statement=pl_template,
     )
@@ -89,7 +89,7 @@ class TestAccountingPeriodAsyncPdfActions:
     def test_missing_template_skips_period_and_does_not_queue(self, setup):
         # Period without the balance-sheet template — action should skip it.
         bare = AccountingPeriod.objects.create(
-            title='FY 2019', begin='2019-01-01', end='2019-12-31',
+            workspace=setup['workspace'], title='FY 2019', begin='2019-01-01', end='2019-12-31',
             template_set_balance_sheet=None,
             template_profit_loss_statement=setup['pl'],
         )

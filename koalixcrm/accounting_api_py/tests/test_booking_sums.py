@@ -32,21 +32,26 @@ class _AccountingFixture:
     """
 
     def build(self):
+        self.workspace = DefaultWorkspaceFactory()
         self.staff = User.objects.create_user(
             username='staff', password='x', is_staff=True
         )
         self.prior = AccountingPeriod.objects.create(
+            workspace=self.workspace,
             title='FY 2017', begin='2017-01-01', end='2017-12-31',
         )
         self.current = AccountingPeriod.objects.create(
+            workspace=self.workspace,
             title='FY 2018', begin='2018-01-01', end='2018-12-31',
         )
         self.asset = Account.objects.create(
+            workspace=self.workspace,
             account_number=1000, title='Cash', account_type='A',
             is_open_reliabilities_account=False, is_open_interest_account=False,
             is_product_inventory_activa=False, is_a_customer_payment_account=False,
         )
         self.earnings = Account.objects.create(
+            workspace=self.workspace,
             account_number=4000, title='Sales', account_type='E',
             is_open_reliabilities_account=False, is_open_interest_account=False,
             is_product_inventory_activa=False, is_a_customer_payment_account=False,
@@ -60,6 +65,7 @@ class _AccountingFixture:
 
     def _booking(self, from_acc, to_acc, amount, when, period):
         Booking.objects.create(
+            workspace=self.workspace,
             from_account=from_acc, to_account=to_acc, amount=amount,
             description='t', booking_date=make_date_utc(when),
             accounting_period=period, staff=self.staff,

@@ -3,6 +3,8 @@
 import django.db.models.deletion
 from django.db import migrations, models
 
+from koalixcrm.migration_utils import if_installed
+
 
 from koalixcrm.migration_utils import CreateModelIfNotExists
 
@@ -12,7 +14,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('accounting', '0001_initial'),
+        *if_installed('koalixcrm.accounting', ('accounting', '0001_initial')),
     ]
 
     operations = [
@@ -51,8 +53,11 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(primary_key=True, serialize=False)),
                 ('tax_rate', models.DecimalField(decimal_places=2, max_digits=5, verbose_name='Taxrate in Percentage')),
                 ('name', models.CharField(max_length=100, verbose_name='Taxname')),
-                ('account_activa', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='db_relaccountactiva', to='accounting.account', verbose_name='Activa Account')),
-                ('account_passiva', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='db_relaccountpassiva', to='accounting.account', verbose_name='Passiva Account')),
+                *if_installed(
+                    'koalixcrm.accounting',
+                    ('account_activa', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='db_relaccountactiva', to='accounting.account', verbose_name='Activa Account')),
+                    ('account_passiva', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name='db_relaccountpassiva', to='accounting.account', verbose_name='Passiva Account')),
+                ),
             ],
             options={
                 'verbose_name': 'Tax',

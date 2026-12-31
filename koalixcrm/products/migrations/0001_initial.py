@@ -4,6 +4,8 @@ import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
 
+from koalixcrm.migration_utils import if_installed
+
 
 from koalixcrm.migration_utils import CreateModelIfNotExists
 class Migration(migrations.Migration):
@@ -11,7 +13,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('accounting', '0001_initial'),
+        *if_installed('koalixcrm.accounting', ('accounting', '0001_initial')),
         ('contacts', '0001_initial'),
         ('core', '0001_initial'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
@@ -27,7 +29,7 @@ class Migration(migrations.Migration):
                 ('product_type_identifier', models.CharField(blank=True, max_length=200, null=True, verbose_name='Product Number')),
                 ('last_modification', models.DateTimeField(auto_now=True, verbose_name='Last modified')),
                 ('date_of_creation', models.DateTimeField(auto_now_add=True, verbose_name='Created at')),
-                ('accounting_product_category', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, to='accounting.productcategory', verbose_name='Accounting Product Category')),
+                *if_installed('koalixcrm.accounting', ('accounting_product_category', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, to='accounting.productcategory', verbose_name='Accounting Product Category'))),
                 ('last_modified_by', models.ForeignKey(blank=True, limit_choices_to={'is_staff': True}, null=True, on_delete=django.db.models.deletion.CASCADE, to=settings.AUTH_USER_MODEL, verbose_name='Last modified by')),
                 ('default_unit', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='core.unit', verbose_name='Unit')),
                 ('tax', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, to='core.tax')),

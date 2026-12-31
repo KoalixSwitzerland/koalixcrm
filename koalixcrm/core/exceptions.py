@@ -68,6 +68,14 @@ class NoSerializationPatternFound(Exception):
         return repr(self.value)
 
 
+class AccountingPeriodNotFound(Exception):
+    def __init__(self, value: object) -> None:
+        self.value = value
+
+    def __str__(self) -> str:
+        return repr(self.value)
+
+
 class OpenInterestAccountMissing(Exception):
     def __init__(self, value: Any) -> None:
         self.value = value

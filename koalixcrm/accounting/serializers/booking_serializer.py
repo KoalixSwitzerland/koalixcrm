@@ -33,7 +33,9 @@ class BookingJSONSerializer(serializers.ModelSerializer):
     from_account = OptionAccountJSONSerializer(allow_null=False)
     to_account = OptionAccountJSONSerializer(allow_null=False)
     booking_date = serializers.DateTimeField(format="%Y-%m-%dT%H:%M", input_formats=None, allow_null=False)
-    booking_reference = serializers.CharField(allow_null=True)
+    booking_reference = serializers.PrimaryKeyRelatedField(read_only=True)
+    credit_note_reference = serializers.PrimaryKeyRelatedField(read_only=True)
+    entry_kind = serializers.CharField(read_only=True)
     accounting_period = OptionAccountingPeriodJSONSerializer(allow_null=False)
     staff = UserJSONSerializer(required=False, allow_null=True)
 
@@ -48,6 +50,8 @@ class BookingJSONSerializer(serializers.ModelSerializer):
             "booking_date",
             "staff",
             "booking_reference",
+            "credit_note_reference",
+            "entry_kind",
             "accounting_period",
         )
         depth = 1
@@ -57,7 +61,7 @@ class BookingJSONSerializer(serializers.ModelSerializer):
         booking.description = validated_data["description"]
         booking.amount = validated_data["amount"]
         booking.booking_date = validated_data["booking_date"]
-        booking.booking_reference = validated_data["booking_reference"]
+        booking.workspace = validated_data["workspace"]
 
         user = self.context["request"].user
         booking.staff = user

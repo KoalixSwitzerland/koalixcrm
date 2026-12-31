@@ -5,10 +5,11 @@ The linkage between a Tax and its accounting accounts now lives on
 `accounting.TaxAccountAssignment`. When `koalixcrm.accounting` is installed,
 the migration `accounting.0003_tax_and_category_assignments` runs before
 this one (via `run_before`) and copies existing values across. When it is
-not installed (WFS fork) this migration still runs and simply drops the
-columns — there is no data to migrate.
+not installed, the columns are never created and there is nothing to drop.
 """
 from django.db import migrations
+
+from koalixcrm.migration_utils import if_installed
 
 
 class Migration(migrations.Migration):
@@ -17,7 +18,8 @@ class Migration(migrations.Migration):
         ('core', '0006_pdf_export_process_workspace'),
     ]
 
-    operations = [
+    operations = if_installed(
+        'koalixcrm.accounting',
         migrations.RemoveField(
             model_name='tax',
             name='account_activa',
@@ -26,4 +28,4 @@ class Migration(migrations.Migration):
             model_name='tax',
             name='account_passiva',
         ),
-    ]
+    )

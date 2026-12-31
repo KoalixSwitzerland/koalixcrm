@@ -122,6 +122,7 @@ class RenamedModelForeignKeyIntegrityTest(TestCase):
     def test_accounting_product_category_assignment_fk_resolves_against_product(self):
         product = StandardProductTypeFactory.create()
         profit_account = Account.objects.create(
+            workspace=product.workspace,
             account_number=4100,
             title="Earnings Account",
             account_type="E",
@@ -132,6 +133,7 @@ class RenamedModelForeignKeyIntegrityTest(TestCase):
             is_a_customer_payment_account=False,
         )
         loss_account = Account.objects.create(
+            workspace=product.workspace,
             account_number=5100,
             title="Spendings Account",
             account_type="S",
@@ -142,6 +144,7 @@ class RenamedModelForeignKeyIntegrityTest(TestCase):
             is_a_customer_payment_account=False,
         )
         category = ProductCategory.objects.create(
+            workspace=product.workspace,
             title="Rename Integrity Category",
             profit_account=profit_account,
             loss_account=loss_account,

@@ -229,7 +229,8 @@ class TestAdmin:
         def entry(workspace):
             response = self._client(client, member, workspace).get(reverse('admin:index'))
             apps = {app['app_label']: app for app in response.context['app_list']}
-            assert 'accounting' not in apps
+            # The books are those of the workspace: only its administrator sees them.
+            assert ('accounting' in apps) == (workspace == workspace_b)
             return next(
                 model for model in apps['contract_object_management']['models']
                 if model['object_name'] == 'Contract')

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from django.apps import apps
 from django.contrib import admin, messages
 from django.utils.translation import gettext as _
 
@@ -43,7 +44,9 @@ class OptionCreditNote(OptionCommercialDocument):
     save_as = OptionCommercialDocument.save_as
     inlines = OptionCommercialDocument.inlines
 
-    actions = ["create_pdf_async", "register_credit_note_in_accounting"]
+    actions = ["create_pdf_async"]
+    if apps.is_installed("koalixcrm.accounting"):
+        actions = actions + ["register_credit_note_in_accounting"]
 
 
 class InlineCreditNote(admin.TabularInline):

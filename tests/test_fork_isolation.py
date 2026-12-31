@@ -20,7 +20,7 @@ import re
 
 import pytest
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 PUBLIC_APPS = ('core', 'contacts', 'contracts', 'djangoUserExtension', 'products')
 FORBIDDEN_APPS = ('reporting', 'accounting', 'subscriptions')
 
@@ -31,15 +31,17 @@ _STRING_MODEL_REF = re.compile(
 
 
 def _iter_source_files(app_name: str):
+    """The app's source files without its tests and migrations. Migrations
+    name the optional apps only where those are installed."""
     app_dir = REPO_ROOT / 'koalixcrm' / app_name
     for path in app_dir.rglob('*.py'):
-        # Skip compiled cache and migrations (migrations may reference
-        # historical app labels via swappable_dependency, which is benign).
-        if '__pycache__' in path.parts:
-            continue
-        if 'migrations' in path.parts:
-            continue
-        yield path
+        if not {'__pycache__', 'migrations', 'tests'} & set(path.relative_to(app_dir).parts):
+            yield path
+
+
+@pytest.mark.parametrize('app_name', PUBLIC_APPS)
+def test_every_public_app_yields_source_files(app_name: str):
+    assert list(_iter_source_files(app_name)), f'No source file found for {app_name}; nothing is checked.'
 
 
 def _forbidden_import_names(tree: ast.AST) -> list[str]:

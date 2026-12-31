@@ -3,12 +3,15 @@
 import factory
 
 from koalixcrm.accounting.models import AccountingPeriod
+from koalixcrm.core.tests.factories.workspace_factory import DefaultWorkspaceFactory
 
 
 class StandardAccountingPeriodFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = AccountingPeriod
-        django_get_or_create = ('title',)
+        django_get_or_create = ('title', 'workspace')
+
+    workspace = factory.SubFactory(DefaultWorkspaceFactory)
 
     title = "Fiscal Year 2018"
     begin = "2018-01-01"

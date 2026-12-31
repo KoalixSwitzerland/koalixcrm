@@ -25,7 +25,7 @@ def tenant():
 
 def _accounting_period(tenant):
     return AccountingPeriod.objects.create(
-        title='2026', begin=datetime.date(2026, 1, 1), end=datetime.date(2026, 12, 31))
+        workspace=tenant.workspace, title='2026', begin=datetime.date(2026, 1, 1), end=datetime.date(2026, 12, 31))
 
 
 @pytest.fixture

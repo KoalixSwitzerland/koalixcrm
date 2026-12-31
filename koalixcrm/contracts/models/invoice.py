@@ -58,7 +58,7 @@ class Invoice(CommercialDocument):
             AccountingPeriodNotFound, IncompleteInvoice, OpenInterestAccountMissing,
             InvoiceAlreadyRegistered, BookingNotPossible"""
         from koalixcrm import accounting  # local import: accounting is an optional plugin
-        period = accounting.models.AccountingPeriod.get_current_valid_accounting_period()
+        period = accounting.models.AccountingPeriod.get_current_valid_accounting_period(self.workspace)
         if not self.is_complete_with_price():
             raise IncompleteInvoice(_("Complete invoice and run price recalculation. Price may not be Zero"))
         with transaction.atomic():
@@ -66,25 +66,25 @@ class Invoice(CommercialDocument):
             type(self)._base_manager.select_for_update().get(pk=self.pk)
             open_interest_account = self._open_interest_account()
             # A payment also refers to the invoice, but it does not go to open interest.
-            if accounting.models.Booking.objects.filter(booking_reference=self,
-                                                        to_account__is_open_interest_account=True).exists():
+            if accounting.models.Booking._base_manager.filter(booking_reference=self, entry_kind="document").exists():
                 raise InvoiceAlreadyRegistered("The invoice is already registered")
             if self.last_calculated_tax:
                 raise BookingNotPossible(_("The invoice contains tax, and booking tax is not supported yet. "
                                            "Book this invoice by hand."))
             for profit_account, amount in self._amounts_per_profit_account().items():
-                self._book(request, period, profit_account, open_interest_account, amount)
+                self._book(request, period, profit_account, open_interest_account, amount, "document")
 
     def register_payment_in_accounting(
         self, request: HttpRequest, amount: Decimal, payment_account: Account
     ) -> None:
         from koalixcrm import accounting  # local import: accounting is an optional plugin
-        period = accounting.models.AccountingPeriod.get_current_valid_accounting_period()
-        self._book(request, period, self._open_interest_account(), payment_account, amount)
+        period = accounting.models.AccountingPeriod.get_current_valid_accounting_period(self.workspace)
+        self._book(request, period, self._open_interest_account(), payment_account, amount, "payment")
 
     def _open_interest_account(self) -> Account:
         from koalixcrm import accounting  # local import: accounting is an optional plugin
-        account = accounting.models.Account.objects.filter(is_open_interest_account=True).first()
+        account = accounting.models.Account._base_manager.filter(
+            workspace=self.workspace_id, is_open_interest_account=True).first()
         if account is None:
             raise OpenInterestAccountMissing(_("Please specify one open interest account in the accounting"))
         return account
@@ -93,7 +93,7 @@ class Invoice(CommercialDocument):
         amounts: dict[Account, Decimal] = {}
         for position in CommercialDocumentPosition.objects.filter(commercial_document=self.id):
             assignment = getattr(position.product_type, 'product_category_assignment', None)
-            if assignment is None:
+            if assignment is None or assignment.workspace_id != self.workspace_id:
                 amounts.clear()
                 break
             account = assignment.category.profit_account
@@ -109,13 +109,15 @@ class Invoice(CommercialDocument):
         return amounts
 
     def _book(self, request: HttpRequest, period: Any, from_account: Account, to_account: Account,
-              amount: Decimal) -> None:
+              amount: Decimal, entry_kind: str) -> None:
         from koalixcrm import accounting  # local import: accounting is an optional plugin
         accounting.models.Booking.objects.create(
             from_account=from_account,
             to_account=to_account,
             amount=amount,
             booking_reference=self,
+            entry_kind=entry_kind,
+            workspace_id=self.workspace_id,
             booking_date=timezone.now(),
             accounting_period=period,
             staff=request.user,

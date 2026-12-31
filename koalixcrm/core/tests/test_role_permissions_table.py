@@ -74,15 +74,15 @@ TABLE = [
     ('Estimations', 'V - - - L - V - -', 'Estimation Agreement'),
     ('Working times', 'V - - - L - B E -', 'Work'),
     ('People and rates', 'V - - - L - L - -', 'HumanResource ResourceManager Resource ResourcePrice'),
-    # The accounting models have no workspace, so no role reaches them.
-    ('Accounting', '- - - - - - - - -',
-     'Account Booking AccountingPeriod ProductCategory ProductCategoryAssignment TaxAccountAssignment'),
+    ('Accounting', 'V - - - B - - - -',
+     'Account Booking AccountingPeriod ProductCategory ProductCategoryAssignment TaxAccountAssignment '
+     'AccountingSettings'),
     ('Subscriptions', 'V B - - L - - - L', 'Subscription'),
     ('Subscription events', 'V V - - L - - - L', 'SubscriptionEvent'),
     ('Subscription types', 'L L L L L L L L L', 'SubscriptionType'),
     ('Document templates', 'V L L L L - L - L',
      'TextParagraphInDocumentTemplate DocumentTemplate InvoiceTemplate QuotationTemplate '
-     'DespatchAdviceTemplate PaymentReminderTemplate PurchaseOrderTemplate SalesOrderTemplate '
+     'DespatchAdviceTemplate CreditNoteTemplate PaymentReminderTemplate PurchaseOrderTemplate SalesOrderTemplate '
      'ProfitLossStatementTemplate BalanceSheetTemplate MonthlyProjectSummaryTemplate WorkReportTemplate '
      'TemplateSet'),
     ('User profiles', 'V - - - - - - - -',

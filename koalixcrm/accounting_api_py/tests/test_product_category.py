@@ -22,6 +22,7 @@ class ProductCategoryAPITest(LiveServerTestCase):
         )
         # ProductCategory requires FK to profit_account (type E) and loss_account (type S)
         self.profit_account = Account.objects.create(
+            workspace=self.workspace,
             account_number=4000,
             title="Earnings Account",
             account_type="E",
@@ -32,6 +33,7 @@ class ProductCategoryAPITest(LiveServerTestCase):
             is_a_customer_payment_account=False,
         )
         self.loss_account = Account.objects.create(
+            workspace=self.workspace,
             account_number=5000,
             title="Spendings Account",
             account_type="S",
@@ -42,6 +44,7 @@ class ProductCategoryAPITest(LiveServerTestCase):
             is_a_customer_payment_account=False,
         )
         self.product_category = ProductCategory.objects.create(
+            workspace=self.workspace,
             title="Test Category",
             profit_account=self.profit_account,
             loss_account=self.loss_account,

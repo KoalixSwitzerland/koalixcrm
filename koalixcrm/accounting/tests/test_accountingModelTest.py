@@ -4,14 +4,17 @@ from django.contrib.auth.models import User
 from django.test import TestCase
 
 from koalixcrm.accounting.models import Account, AccountingPeriod, Booking
+from koalixcrm.core.tests.factories.workspace_factory import DefaultWorkspaceFactory
 from koalixcrm.global_support_functions import make_date_utc
 
 
 class AccountingModelTest(TestCase):
     def setUp(self):
         user = User.objects.create(username="Username", password="Userone")
+        workspace = DefaultWorkspaceFactory()
 
         cash = Account.objects.create(
+            workspace=workspace,
             account_number="1000",
             title="Cash",
             account_type="A",
@@ -22,6 +25,7 @@ class AccountingModelTest(TestCase):
             is_a_customer_payment_account=True,
         )
         bank_account = Account.objects.create(
+            workspace=workspace,
             account_number="1300",
             title="Bank Account",
             account_type="A",
@@ -32,6 +36,7 @@ class AccountingModelTest(TestCase):
             is_a_customer_payment_account=True,
         )
         bank_loan = Account.objects.create(
+            workspace=workspace,
             account_number="2000",
             title="Shortterm bankloans",
             account_type="L",
@@ -42,6 +47,7 @@ class AccountingModelTest(TestCase):
             is_a_customer_payment_account=False,
         )
         investment_capital = Account.objects.create(
+            workspace=workspace,
             account_number="2900",
             title="Investment capital",
             account_type="L",
@@ -52,6 +58,7 @@ class AccountingModelTest(TestCase):
             is_a_customer_payment_account=False,
         )
         spendings = Account.objects.create(
+            workspace=workspace,
             account_number="3000",
             title="Spendings",
             account_type="S",
@@ -62,6 +69,7 @@ class AccountingModelTest(TestCase):
             is_a_customer_payment_account=False,
         )
         earnings = Account.objects.create(
+            workspace=workspace,
             account_number="4000",
             title="Earnings",
             account_type="E",
@@ -75,17 +83,18 @@ class AccountingModelTest(TestCase):
         from_date = datetime_now.date()
         to_date = (datetime_now + datetime.timedelta(days=365)).date()
         accounting_period_2024 = AccountingPeriod.objects.create(
-            title="Fiscal year 2024", begin=from_date, end=to_date
+            workspace=workspace, title="Fiscal year 2024", begin=from_date, end=to_date
         )
         from_date = (datetime_now + datetime.timedelta(days=(365 + 1))).date()
         to_date = (datetime_now + datetime.timedelta(days=(365 * 2))).date()
         accounting_period_2025 = AccountingPeriod.objects.create(
-            title="Fiscal year 2025", begin=from_date, end=to_date
+            workspace=workspace, title="Fiscal year 2025", begin=from_date, end=to_date
         )
         from_date = (datetime_now + datetime.timedelta(days=(365 * 2 + 1))).date()
         to_date = (datetime_now + datetime.timedelta(days=(365 * 3))).date()
-        AccountingPeriod.objects.create(title="Fiscal year 2026", begin=from_date, end=to_date)
+        AccountingPeriod.objects.create(workspace=workspace, title="Fiscal year 2026", begin=from_date, end=to_date)
         Booking.objects.create(
+            workspace=workspace,
             from_account=cash,
             to_account=spendings,
             amount="1000",
@@ -97,6 +106,7 @@ class AccountingModelTest(TestCase):
         )
 
         Booking.objects.create(
+            workspace=workspace,
             from_account=earnings,
             to_account=cash,
             amount="500",
@@ -108,6 +118,7 @@ class AccountingModelTest(TestCase):
         )
 
         Booking.objects.create(
+            workspace=workspace,
             from_account=bank_loan,
             to_account=cash,
             amount="5000",
@@ -119,6 +130,7 @@ class AccountingModelTest(TestCase):
         )
 
         Booking.objects.create(
+            workspace=workspace,
             from_account=investment_capital,
             to_account=bank_account,
             amount="490000",

@@ -72,5 +72,5 @@ class AccountingPeriodReportSerializer(serializers.ModelSerializer):
         return obj.overall_liabilities()
 
     def get_accounts(self, obj: AccountingPeriod) -> list[dict[str, Any]]:
-        accounts = Account.objects.all()
+        accounts = Account._base_manager.filter(workspace=obj.workspace_id).order_by("account_number", "pk")
         return AccountBookingSumsSerializer(accounts, many=True, context={"accounting_period": obj}).data

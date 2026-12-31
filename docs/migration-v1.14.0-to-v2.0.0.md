@@ -347,8 +347,9 @@ v2.0.0 keeps the data of every workspace apart. Do these things after the upgrad
 - **Booking into the accounting** covers invoices without tax and payments. An invoice with tax and a credit note
   are refused with a message; book them by hand. Every position needs a product with an accounting product
   category. If the positions use several profit accounts, their sum must equal the total of the invoice.
-- **A credit note made from an invoice has no document template.** Choose one in the field "Referred Template" of
-  the credit note before you print it.
+- **Credit notes have their own document template.** A credit note made from an invoice takes the "Credit note
+  template" of the template set of the contract. Create such a template and enter it in your template sets;
+  without it, choose one in the field "Referred Template" of the credit note before you print it.
 - **A payment is registered for one invoice at a time**, into an account other than the open interest account.
 - **Invoices and payment reminders need a billing cycle** on the party. Without one, the admin says so.
 - **"Create project"** on a document that already has a project leaves the project and its tasks as they are and
@@ -391,10 +392,31 @@ access. Everybody with a role reads the shared master data.
 | Subscription types | read | read | read | read | read | read | read | read | read |
 | Document templates | edit | read | read | read | read | - | read | - | read |
 | User profiles (user extensions and their addresses, emails, phones) | edit | - | - | - | - | - | - | - | - |
+| Accounting | read | - | - | - | edit | - | - | - | - |
 | PDF jobs | read all | own | own | own | own | - | own | - | own |
 
-No role has rights on accounting (accounts, bookings, accounting periods); only superusers do. Workspaces and
-identity providers are managed by superusers only.
+Accounting (accounts, bookings, accounting periods, product categories, the accounts of products and tax rates,
+accounting settings) follows the roles Admin (read) and Accounting (edit); every other role has no access.
+Workspaces and identity providers are managed by superusers only.
+
+### Accounting is kept per workspace
+
+Every account, period, booking, product category, account assignment and accounting setting belongs to one
+workspace, and every sum and report counts the rows of one workspace only. The migration does the following with
+your data:
+
+- **Workspace.** After the upgrade from 1.14.x everything is in the `Default Workspace`. On a database that already
+  has several workspaces, the rows go to the workspace that the booked invoices, the assigned products and the
+  report templates of the periods refer to. If they refer to more than one workspace, `migrate` stops before it
+  changes the books and lists the records per workspace.
+- **Open interest account.** A workspace has one. If several accounts carry the flag, the one with the smallest
+  account number keeps it; the others are named in the log.
+- **Existing bookings** of an invoice are marked as the booking of the document (to the open interest account) or as
+  a payment (from it). A booking with an invoice that touches no open interest account gets no mark and is named in
+  the log.
+- **Deleting** an account or a product category that is used is refused.
+- **REST:** the document references of a booking (`booking_reference`, `credit_note_reference`) and `entry_kind`
+  are read only; the references are the ID of the document or `null`.
 
 ## Verify the upgrade
 

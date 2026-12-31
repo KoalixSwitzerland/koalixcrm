@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from koalixcrm.djangoUserExtension.models.document_template import (
     BalanceSheetTemplate,
+    CreditNoteTemplate,
     DespatchAdviceTemplate,
     InvoiceTemplate,
     MonthlyProjectSummaryTemplate,
@@ -57,6 +58,16 @@ class OptionDespatchAdviceTemplateJSONSerializer(OptionDocumentTemplateJSONSeria
 class OptionPaymentReminderTemplateJSONSerializer(OptionDocumentTemplateJSONSerializer):
     class Meta:
         model = PaymentReminderTemplate
+        fields = ('id',
+                  'title',
+                  'xsl_file',
+                  'fop_config_file',
+                  'logo')
+
+
+class OptionCreditNoteTemplateJSONSerializer(OptionDocumentTemplateJSONSerializer):
+    class Meta:
+        model = CreditNoteTemplate
         fields = ('id',
                   'title',
                   'xsl_file',

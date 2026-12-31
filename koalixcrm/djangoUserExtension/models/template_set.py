@@ -19,6 +19,11 @@ class TemplateSet(WorkspaceScopedModel):
                                          on_delete=models.PROTECT,
                                          blank=True,
                                          null=True)
+    credit_note_template = models.ForeignKey("CreditNoteTemplate",
+                                             on_delete=models.PROTECT,
+                                             verbose_name=_('Credit note template'),
+                                             blank=True,
+                                             null=True)
     quotation_template = models.ForeignKey("QuotationTemplate",
                                            on_delete=models.PROTECT,
                                            blank=True,
@@ -63,6 +68,7 @@ class TemplateSet(WorkspaceScopedModel):
 
     def get_template_set(self, required_template_set: str) -> "DocumentTemplate":
         mapping_class_to_templates = {"Invoice": self.invoice_template,
+                                      "CreditNote": self.credit_note_template,
                                       "Quotation": self.quotation_template,
                                       "DespatchAdvice": self.despatch_advice_template,
                                       "PaymentReminder": self.payment_reminder_template,
@@ -92,6 +98,7 @@ class OptionTemplateSet(WorkspaceScopedModelAdmin, admin.ModelAdmin):
         (_('Basics'), {
             'fields': ('title',
                        'invoice_template',
+                       'credit_note_template',
                        'quotation_template',
                        'despatch_advice_template',
                        'payment_reminder_template',

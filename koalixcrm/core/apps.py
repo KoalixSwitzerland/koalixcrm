@@ -10,7 +10,7 @@ class CoreConfig(AppConfig):
     label = 'core'
     default_auto_field = 'django.db.models.BigAutoField'
     required_peers: tuple[str, ...] = ()
-    optional_peers: tuple[str, ...] = ('koalixcrm.accounting',)
+    optional_peers: tuple[str, ...] = ()
 
     def ready(self) -> None:
         import koalixcrm.core.signals.group_namespace_signals  # noqa: F401

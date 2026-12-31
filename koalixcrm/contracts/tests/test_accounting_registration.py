@@ -41,32 +41,39 @@ def client(admin_user, tenant):
 
 
 @pytest.fixture
-def period():
-    return AccountingPeriod.objects.create(
-        title='now', begin=date.today() - timedelta(days=30), end=date.today() + timedelta(days=30))
+def period(tenant):
+    return _period(tenant, -30, 30)
+
+
+def _period(tenant, begin, end, title='now'):
+    return tenant.create(
+        AccountingPeriod, title=title, begin=date.today() + timedelta(days=begin),
+        end=date.today() + timedelta(days=end))
 
 
 @pytest.fixture
-def open_interest():
-    return OpenInterestAccountFactory()
+def open_interest(tenant):
+    return OpenInterestAccountFactory(workspace=tenant.workspace)
 
 
 @pytest.fixture
-def bank():
-    return StandardAccountFactory(account_number=1020, title='Bank')
+def bank(tenant):
+    return StandardAccountFactory(account_number=1020, title='Bank', workspace=tenant.workspace)
 
 
-def _category(number):
-    profit = StandardAccountFactory(account_number=number, title=f'Revenue {number}', account_type='E')
-    loss = StandardAccountFactory(account_number=number + 1000, title=f'Expense {number}', account_type='S')
-    return ProductCategory.objects.create(title=f'category {number}', profit_account=profit, loss_account=loss)
+def _category(tenant, number):
+    profit = StandardAccountFactory(
+        account_number=number, title=f'Revenue {number}', account_type='E', workspace=tenant.workspace)
+    loss = StandardAccountFactory(
+        account_number=number + 1000, title=f'Expense {number}', account_type='S', workspace=tenant.workspace)
+    return tenant.create(ProductCategory, title=f'category {number}', profit_account=profit, loss_account=loss)
 
 
 def _product(tenant, category=None, suffix=''):
     other = Tenant(tenant.workspace, f'{tenant.tag}{suffix}') if suffix else tenant
     product = other['Product']
     if category is not None:
-        ProductCategoryAssignment.objects.get_or_create(product_type_id=product.pk, defaults={'category': category})
+        ProductCategoryAssignment.objects.get_or_create(product_type_id=product.pk, defaults={'category': category, 'workspace': tenant.workspace})
     return product
 
 
@@ -104,7 +111,7 @@ def _bookings():
 
 
 def test_invoice_is_booked_from_the_profit_account_to_open_interest(client, tenant, period, open_interest):
-    product = _product(tenant, _category(3000))
+    product = _product(tenant, _category(tenant, 3000))
     invoice = _invoice(tenant, '90', [(product, '100')])
 
     response = _register(client, invoice)
@@ -118,7 +125,7 @@ def test_invoice_is_booked_from_the_profit_account_to_open_interest(client, tena
 
 
 def test_positions_of_one_profit_account_and_of_two_are_added_up(client, tenant, period, open_interest):
-    services, goods = _category(3000), _category(3200)
+    services, goods = _category(tenant, 3000), _category(tenant, 3200)
     positions = [(_product(tenant, services), '10'), (_product(tenant, services, 'x'), '20'),
                  (_product(tenant, goods, 'y'), '5')]
     invoice = _invoice(tenant, '35', positions)
@@ -139,16 +146,15 @@ def test_positions_of_one_profit_account_and_of_two_are_added_up(client, tenant,
 ])
 def test_an_invoice_that_cannot_be_booked_is_reported(client, tenant, case, word):
     if case != 'no accounting period':
-        AccountingPeriod.objects.create(
-            title='now', begin=date.today() - timedelta(days=1), end=date.today() + timedelta(days=1))
+        _period(tenant, -1, 1)
     if case != 'no open interest account':
-        OpenInterestAccountFactory()
-    category = None if case == 'no category' else _category(3000)
+        OpenInterestAccountFactory(workspace=tenant.workspace)
+    category = None if case == 'no category' else _category(tenant, 3000)
     product = None if case == 'no product' else _product(tenant, category)
     positions = [(product, '10')]
     total = {'discount over two accounts': '13', 'no price': '0'}.get(case, '10')
     if case == 'discount over two accounts':
-        positions.append((_product(tenant, _category(3200), 'y'), '5'))
+        positions.append((_product(tenant, _category(tenant, 3200), 'y'), '5'))
     invoice = _invoice(tenant, total, positions, tax='0.81' if case == 'tax' else '0')
 
     response = _register(client, invoice)
@@ -159,11 +165,11 @@ def test_an_invoice_that_cannot_be_booked_is_reported(client, tenant, case, word
 
 
 def test_an_invoice_is_not_booked_twice_even_in_a_later_period(client, tenant, period, open_interest):
-    invoice = _invoice(tenant, '10', [(_product(tenant, _category(3000)), '10')])
+    invoice = _invoice(tenant, '10', [(_product(tenant, _category(tenant, 3000)), '10')])
     _register(client, invoice)
     AccountingPeriod.objects.filter(pk=period.pk).update(
         begin=date.today() - timedelta(days=60), end=date.today() - timedelta(days=31))
-    AccountingPeriod.objects.create(title='next', begin=date.today(), end=date.today() + timedelta(days=30))
+    _period(tenant, 0, 30, title='next')
 
     response = _register(client, invoice)
 
@@ -172,7 +178,7 @@ def test_an_invoice_is_not_booked_twice_even_in_a_later_period(client, tenant, p
 
 
 def test_payment_is_booked_and_does_not_block_the_invoice(client, tenant, period, open_interest, bank):
-    invoice = _invoice(tenant, '10', [(_product(tenant, _category(3000)), '10')])
+    invoice = _invoice(tenant, '10', [(_product(tenant, _category(tenant, 3000)), '10')])
     page = _act(client, 'invoice', invoice, 'register_payment_in_accounting')
     assert page.status_code == 200
 
@@ -189,10 +195,9 @@ def test_payment_is_booked_and_does_not_block_the_invoice(client, tenant, period
                                             ('no accounting period', 'accounting period')])
 def test_a_payment_that_cannot_be_booked_is_reported(client, tenant, bank, case, word):
     if case != 'no accounting period':
-        AccountingPeriod.objects.create(
-            title='now', begin=date.today() - timedelta(days=1), end=date.today() + timedelta(days=1))
+        _period(tenant, -1, 1)
     if case != 'no open interest account':
-        OpenInterestAccountFactory()
+        OpenInterestAccountFactory(workspace=tenant.workspace)
     invoice = _invoice(tenant, '10', [])
 
     response = _act(client, 'invoice', invoice, 'register_payment_in_accounting', post='yes', register='register',
@@ -216,11 +221,10 @@ def test_a_credit_note_is_refused_with_a_reason(client, tenant, period, open_int
 
 
 @pytest.mark.parametrize(('begin', 'end'), [(0, 30), (-30, 0), (0, 0)])
-def test_the_first_and_last_day_belong_to_the_accounting_period(begin, end):
-    period = AccountingPeriod.objects.create(
-        title='edge', begin=date.today() + timedelta(days=begin), end=date.today() + timedelta(days=end))
+def test_the_first_and_last_day_belong_to_the_accounting_period(tenant, begin, end):
+    period = _period(tenant, begin, end, title='edge')
 
-    assert AccountingPeriod.get_current_valid_accounting_period() == period
+    assert AccountingPeriod.get_current_valid_accounting_period(period.workspace) == period
 
 
 def _pay(client, documents, account, amount='10'):
@@ -260,7 +264,7 @@ def test_a_wrong_payment_is_shown_on_the_form(client, tenant, period, open_inter
 
 def test_an_invoice_is_booked_completely_or_not_at_all(
         admin_user, tenant, period, open_interest, monkeypatch):
-    positions = [(_product(tenant, _category(3000)), '10'), (_product(tenant, _category(3200), 'y'), '5')]
+    positions = [(_product(tenant, _category(tenant, 3000)), '10'), (_product(tenant, _category(tenant, 3200), 'y'), '5')]
     invoice = Invoice._base_manager.get(pk=_invoice(tenant, '15', positions).pk)
     book, calls = Invoice._book, []
 

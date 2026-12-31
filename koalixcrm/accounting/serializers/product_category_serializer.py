@@ -34,6 +34,7 @@ class ProductCategoryJSONSerializer(serializers.ModelSerializer):
     def create(self, validated_data: dict[str, Any]) -> ProductCategory:
         product_category = ProductCategory()
         product_category.title = validated_data["title"]
+        product_category.workspace = validated_data["workspace"]
 
         # Deserialize profit account
         profit_account = validated_data.pop("profit_account")

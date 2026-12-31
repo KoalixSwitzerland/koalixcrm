@@ -54,8 +54,8 @@ class CreditNote(CommercialDocument):
         self.issue_date = date.today()
         if isinstance(calling_model, Invoice):
             self.corrects_invoice = calling_model
-        # A template set has no template for credit notes; one is chosen on the
-        # credit note itself before it is printed.
+        template_set = self.contract.default_template_set
+        self.template_set = template_set.credit_note_template if template_set else None
         self.save()
         self.attach_commercial_document_positions(calling_model)
         self.attach_text_paragraphs()

@@ -10,6 +10,7 @@ from koalixcrm.djangoUserExtension.models import (
 )
 from koalixcrm.djangoUserExtension.models.document_template import (
     BalanceSheetTemplate,
+    CreditNoteTemplate,
     DespatchAdviceTemplate,
     InvoiceTemplate,
     OptionDocumentTemplate,
@@ -20,6 +21,7 @@ from koalixcrm.djangoUserExtension.models.document_template import (
 )
 
 admin.site.register(InvoiceTemplate, OptionDocumentTemplate)
+admin.site.register(CreditNoteTemplate, OptionDocumentTemplate)
 admin.site.register(QuotationTemplate, OptionDocumentTemplate)
 admin.site.register(DespatchAdviceTemplate, OptionDocumentTemplate)
 admin.site.register(PaymentReminderTemplate, OptionDocumentTemplate)

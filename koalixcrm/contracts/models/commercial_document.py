@@ -143,6 +143,8 @@ class CommercialDocument(WorkspaceScopedModel):
             self.discount = calling_model.discount
 
     def attach_text_paragraphs(self) -> None:
+        if self.template_set is None:
+            return
         default_paragraphs = TextParagraphInDocumentTemplate.objects.filter(document_template=self.template_set)
         for default_paragraph in list(default_paragraphs):
             paragraph = TextParagraphInCommercialDocument()

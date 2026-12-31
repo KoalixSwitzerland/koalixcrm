@@ -64,6 +64,13 @@ class InvoiceTemplate(DocumentTemplate):
         verbose_name_plural = _('Invoice templates')
 
 
+class CreditNoteTemplate(DocumentTemplate):
+    class Meta:
+        app_label = "djangoUserExtension"
+        verbose_name = _('Credit note template')
+        verbose_name_plural = _('Credit note templates')
+
+
 class QuotationTemplate(DocumentTemplate):
     class Meta:
         app_label = "djangoUserExtension"

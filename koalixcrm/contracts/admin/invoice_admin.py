@@ -13,11 +13,11 @@ from django.shortcuts import render
 from django.template.context_processors import csrf
 from django.utils.translation import gettext as _
 
-from koalixcrm.accounting.exceptions import AccountingPeriodNotFound
 from koalixcrm.contracts.admin.commercial_document_admin import OptionCommercialDocument
 from koalixcrm.contracts.models.invoice import Invoice
 from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.exceptions import (
+    AccountingPeriodNotFound,
     BookingNotPossible,
     IncompleteInvoice,
     InvoiceAlreadyRegistered,
@@ -39,8 +39,8 @@ BOOKING_ERRORS = (
 )
 
 
-def _activa_account_queryset() -> Any:
-    """Queryset of accounting.Account rows of type 'A' (activa).
+def _activa_account_queryset(workspace_id: int) -> Any:
+    """The accounting.Account rows of type 'A' (activa) of a workspace.
 
     Returns an empty queryset when the accounting app is not installed, so
     the PaymentForm stays constructible in a WFS deployment."""
@@ -48,7 +48,8 @@ def _activa_account_queryset() -> Any:
         return ()
     account_model = apps.get_model("accounting", "Account")
     # A payment moves the amount out of the open interest account, not into it.
-    return account_model.objects.filter(account_type="A", is_open_interest_account=False)
+    return account_model.objects.filter(
+        workspace=workspace_id, account_type="A", is_open_interest_account=False)
 
 
 def _book_each(model_admin: Any, request: Any, documents: Any, what: str, book: Any) -> bool:
@@ -80,9 +81,9 @@ class OptionInvoice(OptionCommercialDocument):
         payment_amount = forms.DecimalField(min_value=Decimal("0.01"), max_digits=20, decimal_places=2)
         payment_account = forms.ModelChoiceField(queryset=None)
 
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
+        def __init__(self, *args: Any, workspace_id: int, **kwargs: Any) -> None:
             super().__init__(*args, **kwargs)
-            self.fields["payment_account"].queryset = _activa_account_queryset()
+            self.fields["payment_account"].queryset = _activa_account_queryset(workspace_id)
 
     @requires('accounting.add_booking')
     def register_invoice_in_accounting(self, request: HttpRequest, queryset: QuerySet[Invoice]) -> None:
@@ -99,14 +100,15 @@ class OptionInvoice(OptionCommercialDocument):
         if queryset.count() != 1:
             self.message_user(request, _("Register the payment of one invoice at a time."), level=messages.ERROR)
             return None
-        form = self.PaymentForm()
+        workspace_id = queryset.get().workspace_id
+        form = self.PaymentForm(workspace_id=workspace_id)
         if request.POST.get("post"):
             if "cancel" in request.POST:
                 self.message_user(
                     request, _("Canceled registration of payment in the accounting"), level=messages.ERROR
                 )
                 return None
-            form = self.PaymentForm(request.POST)
+            form = self.PaymentForm(request.POST, workspace_id=workspace_id)
             if form.is_valid():
                 payment_amount = form.cleaned_data["payment_amount"]
                 payment_account = form.cleaned_data["payment_account"]

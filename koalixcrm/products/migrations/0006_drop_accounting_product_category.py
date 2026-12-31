@@ -6,6 +6,8 @@ semantics mirror `core.0007_drop_tax_accounting_fks`.
 """
 from django.db import migrations
 
+from koalixcrm.migration_utils import if_installed
+
 
 class Migration(migrations.Migration):
 
@@ -13,9 +15,10 @@ class Migration(migrations.Migration):
         ('products', '0005_workspace_scoping'),
     ]
 
-    operations = [
+    operations = if_installed(
+        'koalixcrm.accounting',
         migrations.RemoveField(
             model_name='producttype',
             name='accounting_product_category',
         ),
-    ]
+    )

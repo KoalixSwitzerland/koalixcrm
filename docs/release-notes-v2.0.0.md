@@ -128,6 +128,17 @@ Every REST path now has a workspace segment: `/<service>/api/v1/<workspace_id>/.
 `koalixcrm_products`, `koalixcrm_stock`, `koalixcrm_core`, `koalixcrm_contracts` and `koalixcrm_reporting`.
 Action: change the URLs of your clients.
 
+### Accounting
+
+- Accounting data belongs to a workspace; sums and reports count one workspace only. Action: check the books after
+  the upgrade ([upgrade guide](migration-v1.14.0-to-v2.0.0.md#accounting-is-kept-per-workspace)).
+- The roles Admin (read) and Accounting (edit) give access to accounting.
+- Credit notes have their own document template. Action: create one and enter it in your template sets.
+- REST: the document references of a booking are IDs and, like `entry_kind`, read only.
+- `koalixcrm.accounting` requires `core`, `djangoUserExtension`, `contracts` and `products`. Action (pip
+  installations): decide before the first `migrate` whether you install it
+  ([optional apps](architecture/optional_apps.md#accounting-is-chosen-before-the-first-migrate)).
+
 ### XSL templates
 
 Every XSL-FO template of 1.14.x (your own and the default templates of releases before v2.0.0) must be migrated
