@@ -30,13 +30,12 @@ class Calculations:
         return net
 
     @staticmethod
-    def document_totals(document: CommercialDocument, price: Decimal, tax: Decimal) -> tuple[Decimal, Decimal]:
-        """The totals of a document from the sums over its positions: less the
-        document discount, rounded in its currency."""
-        if document.discount is not None:
-            remaining = 1 - Decimal(document.discount) / 100
-            price, tax = price * remaining, tax * remaining
-        return document.currency.round(price), document.currency.round(tax)
+    def less_discount(document: CommercialDocument, price: Decimal, tax: Decimal) -> tuple[Decimal, Decimal]:
+        """The sums over the positions of a document, less its discount."""
+        if document.discount is None:
+            return price, tax
+        remaining = 1 - Decimal(document.discount) / 100
+        return price * remaining, tax * remaining
 
     @staticmethod
     @transaction.atomic
@@ -70,7 +69,8 @@ class Calculations:
                                                                party_for_price_calculation,
                                                                document.currency)
                 tax += Calculations.calculate_position_tax(position, document.currency)
-            price, tax = Calculations.document_totals(document, price, tax)
+            price, tax = Calculations.less_discount(document, price, tax)
+            price, tax = document.currency.round(price), document.currency.round(tax)
         document.last_calculated_price = price
         document.last_calculated_tax = tax
         document.last_pricing_date = pricing_date

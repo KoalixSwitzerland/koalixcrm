@@ -35,8 +35,12 @@ from koalixcrm.contracts.models.commercial_document_position import CommercialDo
 from koalixcrm.contracts.models.credit_note import CreditNote
 from koalixcrm.contracts.models.invoice import Invoice
 from koalixcrm.core.exceptions import BookingNotPossible
+from koalixcrm.core.models.currency_transform import CurrencyTransform
+from koalixcrm.core.models.unit_transform import UnitTransform
+from koalixcrm.products.models.customer_group_transform import CustomerGroupTransform
 
 CENT = Decimal("0.01")
+HALF_CENT = CENT / 2
 
 
 def document_is_booked(document_id: int) -> bool:
@@ -204,25 +208,38 @@ def _categories(workspace_id: int, positions: list) -> dict[int, Any]:
 
 def _check_totals(document: Any, positions: list) -> list[Decimal]:
     """The net amount of every position, after making sure that the positions
-    still give the stored totals of the document."""
-    if positions and all(p.position_price_per_unit is not None for p in positions):
-        nets = [Calculations.position_net(p) for p in positions]
-        net, tax = Calculations.document_totals(
-            document, sum(nets, Decimal(0)), sum((p.last_calculated_tax or 0 for p in positions), Decimal(0)))
-        net_slack, tax_slack = _rounding_slack(document, positions)
-        if (abs(net - document.last_calculated_price) <= net_slack
-                and abs(tax - (document.last_calculated_tax or 0)) <= tax_slack):
-            return nets
-    raise BookingNotPossible(_("The positions do not give the totals of the document. Recalculate it."))
-
-
-def _rounding_slack(document: Any, positions: list) -> tuple[Decimal, Decimal]:
-    """How far net and tax may be off by rounding alone: the totals were rounded
-    from exact values, in 1.14 downwards, while the positions store two decimals."""
+    still give the stored totals of the document. Rounding alone is no difference:
+    the totals were rounded from exact values, in 1.14 downwards."""
+    mismatch = BookingNotPossible(_("The positions do not give the totals of the document. Recalculate it."))
+    if not positions or any(p.position_price_per_unit is None for p in positions):
+        raise mismatch
+    converted = _products_with_converted_prices(positions)
+    nets, estimated = [], 0
+    for position in positions:
+        net = Calculations.position_net(position)
+        if not position.overwrite_product_price and position.product_type_id in converted:
+            # The unit price was multiplied by a factor and stored with two decimals only,
+            # so the calculated amount is the better one, as long as rounding explains it.
+            calculated = position.last_calculated_price
+            if calculated is None or abs(calculated - net) > HALF_CENT * (abs(position.quantity) + 1):
+                raise mismatch
+            net = calculated
+            estimated += 1
+        nets.append(net)
+    taxes = [position.last_calculated_tax or Decimal(0) for position in positions]
+    net, tax = Calculations.less_discount(document, sum(nets, Decimal(0)), sum(taxes, Decimal(0)))
     step = document.currency.get_rounding()
-    half_cent = CENT / 2
-    priced = sum((abs(p.quantity) for p in positions if not p.overwrite_product_price), Decimal(0))
-    return step + half_cent * priced, step + half_cent * len(positions)
+    if (abs(net - document.last_calculated_price) >= step + HALF_CENT * estimated
+            or abs(tax - (document.last_calculated_tax or 0)) >= step + HALF_CENT * len(taxes)):
+        raise mismatch
+    return nets
+
+
+def _products_with_converted_prices(positions: list) -> set[int]:
+    """The products whose price can come from a factor between units, currencies or party groups."""
+    products = {position.product_type_id for position in positions}
+    return {pk for model in (UnitTransform, CurrencyTransform, CustomerGroupTransform)
+            for pk in model._base_manager.filter(product_type__in=products).values_list("product_type", flat=True)}
 
 
 def _tax_accounts(workspace_id: int, tax_rates: dict[Any, Decimal]) -> dict[Account, Decimal]:

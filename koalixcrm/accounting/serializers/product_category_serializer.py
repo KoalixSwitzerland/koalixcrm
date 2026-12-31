@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.utils.translation import gettext as _
 from rest_framework import serializers
 
 from koalixcrm.accounting.models import Account
@@ -10,7 +11,7 @@ from koalixcrm.accounting.models.product_category import ProductCategory
 from koalixcrm.accounting.serializers.account_serializer import (
     OptionAccountJSONSerializer,
 )
-from koalixcrm.shared.serializer_relations import apply_update
+from koalixcrm.shared.serializer_relations import apply_update, require_ids
 
 
 class ProductCategoryMinimalJSONSerializer(serializers.ModelSerializer):
@@ -30,6 +31,17 @@ class ProductCategoryJSONSerializer(serializers.ModelSerializer):
         model = ProductCategory
         fields = ("id", "title", "profit_account", "loss_account")
         depth = 1
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """The accounts have the type that the admin offers for them."""
+        for name in ('profit_account', 'loss_account'):
+            if name not in attrs:
+                continue
+            require_ids(attrs, (name,))
+            choices = ProductCategory._meta.get_field(name).get_limit_choices_to()
+            if not Account.objects.filter(pk=attrs[name]['id'], **choices).exists():
+                raise serializers.ValidationError({name: [_('This account has the wrong type.')]})
+        return attrs
 
     def create(self, validated_data: dict[str, Any]) -> ProductCategory:
         product_category = ProductCategory()

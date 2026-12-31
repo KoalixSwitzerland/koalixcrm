@@ -19,6 +19,7 @@ from koalixcrm.contracts.models.invoice import Invoice
 from koalixcrm.core.exceptions import BookingNotPossible
 from koalixcrm.core.models.access import Role
 from koalixcrm.core.models.currency import Currency
+from koalixcrm.core.models.currency_transform import CurrencyTransform
 from koalixcrm.shared.tests.tenant_objects import role_user
 
 pytestmark = [pytest.mark.back_end_tests, pytest.mark.django_db]
@@ -103,16 +104,44 @@ def test_the_stored_totals_of_1_14_are_booked_although_they_were_cut_off(books, 
 
 
 def test_a_product_price_below_a_cent_is_booked_as_calculated(books, admin_user):
-    # 1000 pieces at 0.125 cost 125.00; the position stores the unit price with two decimals.
+    # 1000 pieces at 0.25 x 0.5 cost 125.00; the position stores the unit price with two decimals.
     product = books.product(books.category(3200), books.tax('0.00', None))
+    CurrencyTransform.objects.create(
+        from_currency=Currency.objects.create(description='other', short_name='EUR', rounding='0.01'),
+        to_currency=books.currency, product_type=product, factor=D('0.5'))
     invoice = books.invoice([(product, '1000', '0.12')])
     CommercialDocumentPosition._base_manager.filter(commercial_document=invoice.pk).update(
-        overwrite_product_price=False)
+        overwrite_product_price=False, last_calculated_price=D('125.00'))
     Invoice._base_manager.filter(pk=invoice.pk).update(last_calculated_price=D('125.00'))
 
     document_booking.book_invoice(invoice, admin_user)
 
     assert _sums(books) == D('125.00')
+
+
+@pytest.mark.parametrize('change', [{'quantity': D('10001')}, {'position_price_per_unit': D('1.01')},
+                                    {'discount': D('0.01')}])
+def test_a_changed_position_with_a_product_price_is_refused(books, admin_user, change):
+    # A large quantity must not hide the change.
+    invoice = books.invoice([(books.simple_product(), '10000', '1.00')])
+    CommercialDocumentPosition._base_manager.filter(commercial_document=invoice.pk).update(
+        overwrite_product_price=False, **change)
+
+    with pytest.raises(BookingNotPossible):
+        document_booking.book_invoice(invoice, admin_user)
+
+
+def test_a_position_added_after_the_calculation_is_refused(books, admin_user):
+    product = books.simple_product()
+    invoice = books.invoice([(product, '10000', '1.00')])
+    CommercialDocumentPosition._base_manager.filter(commercial_document=invoice.pk).update(
+        overwrite_product_price=False)
+    books.tenant.create(
+        CommercialDocumentPosition, commercial_document_id=invoice.pk, position_number=2, quantity=D(1),
+        product_type_id=product.pk, overwrite_product_price=True, position_price_per_unit=D('0.05'), discount=None)
+
+    with pytest.raises(BookingNotPossible):
+        document_booking.book_invoice(invoice, admin_user)
 
 
 def test_tax_that_no_position_explains_is_refused(books, admin_user):
