@@ -331,9 +331,11 @@ v2.0.0 keeps the data of every workspace apart. Do these things after the upgrad
   document, a currency used by a contract, or a user with documents or bookings) can no longer be deleted.
   Over REST the answer is 409, and the admin lists the blocking records. Deactivate users and workspaces
   instead of deleting them.
-- **Shared master data is changed by superusers only.** Units, tax rates, currencies, classifications, movement
+- **Shared master data is changed by superusers only.** Units, currencies, classifications, movement
   reason codes and global attribute definitions and groups are shared by all workspaces. Everybody else can
   read them.
+- **Every workspace has its own tax rates.** After the upgrade from 1.14.x they are in the `Default Workspace`. On a
+  database that already has several workspaces, each of them gets every tax rate. A new workspace starts without.
 - **Workspaces and roles are managed by superusers only.** Other users with the model right can read those of
   their own workspaces.
 - **New records belong to the active workspace.** This also holds for superusers. Switch the workspace on the
@@ -393,6 +395,7 @@ access. Everybody with a role reads the shared master data.
 | Document templates | edit | read | read | read | read | - | read | - | read |
 | User profiles (user extensions and their addresses, emails, phones) | edit | - | - | - | - | - | - | - | - |
 | Accounting | edit | - | - | - | create, change | - | - | - | - |
+| Tax rates | edit | read | read | read | create, change | read | read | read | read |
 | PDF jobs | read all | own | own | own | own | - | own | - | own |
 
 Accounting (accounts, bookings, accounting periods, product categories, the accounts of products and tax rates,
@@ -432,11 +435,17 @@ Before the first booking, every workspace needs in the accounting:
 - exactly one **accounting period** that covers the date of the document (invoice: date of creation, credit note:
   issue date), for payments and refunds the day they are registered.
 
-The booking takes the stored amounts: the net amount per profit account and the tax per tax account. Nothing is
+The booking takes the stored amounts: the net amount per profit account and tax rate, and the tax per tax rate. Each
+of these bookings shows its tax rate, so that turnover and tax can be told apart for the tax return. Nothing is
 priced again. A document is booked completely or not at all. It is refused, with the reason, if for example a
 position has no product or no product category (the message names the positions), or if the positions no longer
 give the stored totals; recalculate such a document first. Differences that come from rounding alone, as in
 documents calculated with 1.14.x, are accepted, and the stored totals are booked.
+
+**When a tax rate changes**, create a new tax rate with its accounts and give it to the products. A tax rate that
+is booked cannot be changed or deleted. Documents calculated before keep the old rate when they are booked. If you
+already changed the rate itself in 1.14, older documents that are not booked yet are refused, because no tax rate
+gives their tax; create the old rate again and book them.
 
 A booked document no longer changes: its positions, discount, currency and amounts, for a credit note also the
 issue date and the corrected invoice. It is not recalculated. Its status and other fields stay editable. This

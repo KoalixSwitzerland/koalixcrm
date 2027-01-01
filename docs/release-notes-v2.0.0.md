@@ -134,7 +134,10 @@ Action: change the URLs of your clients.
   the upgrade ([upgrade guide](migration-v1.14.0-to-v2.0.0.md#accounting-is-kept-per-workspace)).
 - The roles Admin (edit) and Accounting (create and change) give access to accounting.
 - Credit notes have their own document template. Action: create one and enter it in your template sets.
-- REST: the document references of a booking are IDs and, like `entry_kind`, read only.
+- Tax rates belong to a workspace, and a booked tax rate no longer changes. Action: for a new rate create a new tax
+  rate and give it to the products ([upgrade guide](migration-v1.14.0-to-v2.0.0.md#booking-documents)).
+- Documents are booked per tax rate; the field `tax` of a booking names it.
+- REST: the document references of a booking are IDs and, like `entry_kind` and `tax`, read only.
 - Invoices with tax, credit notes and refunds can be booked. Action: set the booking currency of every workspace
   and the passiva account of every tax rate ([upgrade guide](migration-v1.14.0-to-v2.0.0.md#booking-documents)).
 - Booked documents and their bookings can no longer be changed; REST answers 409.
