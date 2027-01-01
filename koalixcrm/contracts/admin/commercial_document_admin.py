@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.apps import apps
 from django.contrib import admin, messages
@@ -16,6 +16,7 @@ from koalixcrm.contracts.admin.commercial_document_position_admin import (
     CommercialDocumentInlinePosition,
 )
 from koalixcrm.contracts.admin.document_access_mixins import ParentRightInline
+from koalixcrm.contracts.booked import is_booked
 from koalixcrm.contracts.models.commercial_document import (
     CommercialDocumentAddressAssignment,
     CommercialDocumentEmailAssignment,
@@ -27,6 +28,7 @@ from koalixcrm.contracts.models.commercial_document_position import (
 )
 from koalixcrm.core.admin.action_permissions import requires
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
+from koalixcrm.core.exceptions import RecordLocked
 from koalixcrm.core.pdf_export_messages import pdf_export_queued_message
 from koalixcrm.core.report_access import report_permissions
 
@@ -132,10 +134,26 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
                        'custom_date_field')
         }),
     )
+    #: Read only once the document is booked.
+    locked_fields: tuple[str, ...] = ("discount", "currency")
     save_as = True
     inlines = [CommercialDocumentInlinePosition, CommercialDocumentTextParagraph,
                CommercialDocumentPostalAddress, CommercialDocumentPhoneAddress,
                CommercialDocumentEmailAddress, CommercialDocumentS3MediaInline]
+
+    def get_readonly_fields(self, request: HttpRequest, obj: CommercialDocumentModel | None = None) -> Any:
+        fields = super().get_readonly_fields(request, obj)
+        if obj is not None and is_booked(obj):
+            fields = (*fields, *self.locked_fields)
+        return fields
+
+    def render_change_form(self, request: HttpRequest, context: dict, *args: Any, **kwargs: Any) -> Any:
+        response = super().render_change_form(request, context, *args, **kwargs)
+        obj = kwargs.get("obj") or context.get("original")
+        # A copy would take over neither the locked fields nor the positions.
+        if obj is not None and is_booked(obj):
+            response.context_data["save_as"] = False
+        return response
 
     def response_add(
         self, request: HttpRequest, obj: CommercialDocumentModel, post_url_continue: str | None = None
@@ -161,6 +179,8 @@ class OptionCommercialDocument(WorkspaceScopedModelAdmin, admin.ModelAdmin):
         try:
             koalixcrm.contracts.models.calculations.Calculations.calculate_document_price(obj, date.today())
             self.message_user(request, "Successfully calculated Prices")
+        except RecordLocked as e:
+            self.message_user(request, str(e), level=messages.WARNING)
         except no_price_errors as e:
             self.message_user(request, "Unsuccessful in updating the Prices " + e.__str__(), level=messages.ERROR)
         return obj

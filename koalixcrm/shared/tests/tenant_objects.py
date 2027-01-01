@@ -22,6 +22,15 @@ from django.test import Client
 from django.urls import URLResolver, get_resolver
 from rest_framework.test import APIClient
 
+from koalixcrm.accounting.models import (
+    Account,
+    AccountingPeriod,
+    AccountingSettings,
+    Booking,
+    ProductCategory,
+    ProductCategoryAssignment,
+    TaxAccountAssignment,
+)
 from koalixcrm.contacts.models.address_assignment import AddressAssignment
 from koalixcrm.contacts.models.email_assignment import EmailAssignment
 from koalixcrm.contacts.models.natural_person import PartyContact
@@ -56,9 +65,12 @@ from koalixcrm.core.models.pdf_export_process import PDFExportProcess
 from koalixcrm.core.models.workspace import Workspace
 from koalixcrm.core.role_policy import SYSTEM, koalixcrm_app_labels
 from koalixcrm.core.role_projection import project_groups
+from koalixcrm.core.tests.factories.currency_factory import StandardCurrencyFactory
+from koalixcrm.core.tests.factories.tax_factory import StandardTaxFactory
 from koalixcrm.core.tests.factories.unit_factory import StandardUnitFactory
 from koalixcrm.djangoUserExtension.models import (
     BalanceSheetTemplate,
+    CreditNoteTemplate,
     DespatchAdviceTemplate,
     MonthlyProjectSummaryTemplate,
     PaymentReminderTemplate,
@@ -757,7 +769,7 @@ def _invoice_template(t: Tenant) -> Any:
 for _model in (
         QuotationTemplate, DespatchAdviceTemplate, PaymentReminderTemplate, PurchaseOrderTemplate,
         SalesOrderTemplate, ProfitLossStatementTemplate, BalanceSheetTemplate, MonthlyProjectSummaryTemplate,
-        WorkReportTemplate):
+        WorkReportTemplate, CreditNoteTemplate):
     _BUILDERS[_model.__name__] = lambda t, model=_model: t.create(
         model, title=f'{model.__name__} {t.tag}', xsl_file='x.xsl', fop_config_file='x.xml', logo='x.jpg')
 
@@ -792,6 +804,59 @@ def _subscription_type(t: Tenant) -> Any:
 @_builder('Subscription')
 def _subscription(t: Tenant) -> Any:
     return Subscription.objects.create(contract=t['Contract'], subscription_type=t['SubscriptionType'])
+
+
+# accounting
+def _account(t: Tenant, number: int, kind: str, **values: Any) -> Any:
+    return t.create(
+        Account, account_number=number, title=f'{t.tag} {number}', account_type=kind,
+        is_open_reliabilities_account=False, is_open_interest_account=False,
+        is_product_inventory_activa=False, is_a_customer_payment_account=False, **values)
+
+
+@_builder('Account')
+def _asset_account(t: Tenant) -> Any:
+    return _account(t, 1000, 'A')
+
+
+@_builder('AccountingPeriod')
+def _accounting_period(t: Tenant) -> Any:
+    return t.create(AccountingPeriod, title=f'{t.tag} year', begin='2018-01-01', end='2018-12-31')
+
+
+@_builder('Booking')
+def _booking(t: Tenant) -> Any:
+    return t.create(
+        Booking, from_account=t['Account'], to_account=_account(t, 1020, 'A'), amount=10,
+        booking_date='2018-06-01T12:00:00Z', accounting_period=t['AccountingPeriod'],
+        staff=t.user('bookkeeper'), last_modified_by=t.user('bookkeeper'))
+
+
+@_builder('ProductCategory')
+def _product_category(t: Tenant) -> Any:
+    return t.create(
+        ProductCategory, title=f'{t.tag} category', profit_account=_account(t, 3000, 'E'),
+        loss_account=_account(t, 4000, 'S'))
+
+
+@_builder('ProductCategoryAssignment')
+def _product_category_assignment(t: Tenant) -> Any:
+    return t.create(ProductCategoryAssignment, product_type=t['Product'], category=t['ProductCategory'])
+
+
+@_builder('Tax')
+def _tax(t: Tenant) -> Any:
+    return StandardTaxFactory(workspace=t.workspace, name=f'{t.tag} tax')
+
+
+@_builder('TaxAccountAssignment')
+def _tax_account_assignment(t: Tenant) -> Any:
+    return t.create(TaxAccountAssignment, tax=t['Tax'], activa_account=t['Account'])
+
+
+@_builder('AccountingSettings')
+def _accounting_settings(t: Tenant) -> Any:
+    return t.create(AccountingSettings, booking_currency=StandardCurrencyFactory())
 
 
 def has_builder(model_name: str) -> bool:
@@ -862,22 +927,17 @@ def workspace_routes(detail: bool | None = None) -> list[Route]:
 
 
 #: Models a view set may serve unscoped: shared master data (ADR-0004,
-#: ADR-0011), the shared status and type tables of reporting, and accounting,
-#: which has no workspace field yet.
+#: ADR-0011) and the shared status and type tables of reporting.
 GLOBAL_MODELS = frozenset({
-    'Classification', 'ClassificationNode', 'Currency', 'MovementReasonCode', 'Tax', 'Unit',
+    'Classification', 'ClassificationNode', 'Currency', 'MovementReasonCode', 'Unit',
     'AgreementStatus', 'AgreementType', 'EstimationStatus', 'ProjectLinkType', 'ProjectStatus',
     'ReportingPeriodStatus', 'ResourceType', 'TaskLinkType', 'TaskStatus',
-    'Account', 'AccountingPeriod', 'Booking', 'ProductCategory',
 })
 
 
 #: Models that have or reach a workspace and are deliberately not confined to
 #: the active one, with the reason.
 UNCONFINED_MODELS = {
-    'AccountingPeriod': 'accounting has no workspaces yet',
-    'Booking': 'accounting has no workspaces yet',
-    'ProductCategoryAssignment': 'accounting has no workspaces yet',
     'Workspace': 'shown to those who hold a role in it, changed by superusers',
     'RoleInWorkspace': 'shown to those who hold a role in its workspace, changed by superusers',
 }

@@ -2,21 +2,26 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from django import forms
 from django.contrib import admin
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 
 from koalixcrm.accounting.const.accountTypeChoices import *
 from koalixcrm.accounting.exceptions import AccountingPeriodNotFound
+from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
+from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
     from koalixcrm.accounting.models.accounting_period import AccountingPeriod
 
 
-class Account(models.Model):
+class Account(WorkspaceScopedModel):
     id = models.BigAutoField(primary_key=True)
     account_number = models.IntegerField(verbose_name=_("Account Number"))
     title = models.CharField(verbose_name=_("Account Title"), max_length=50)
@@ -63,34 +68,41 @@ class Account(models.Model):
         return within_accounting_period + before_accounting_period
 
     def all_bookings(self, from_account: bool) -> Decimal:
-        from koalixcrm.accounting.models import Booking
-
-        sum_all: Decimal = Decimal(0)
-        if from_account:
-            bookings = Booking.objects.filter(from_account=self.id)
-        else:
-            bookings = Booking.objects.filter(to_account=self.id)
-
-        for booking in list(bookings):
-            sum_all += booking.amount
-
-        return sum_all
+        return self._sum(self._bookings(from_account))
 
     def all_bookings_within_accounting_period(
         self, from_account: bool, accounting_period: AccountingPeriod
     ) -> Decimal:
+        return self._sum(self._bookings(from_account).filter(accounting_period=accounting_period.pk))
+
+    def _bookings(self, from_account: bool) -> QuerySet:
         from koalixcrm.accounting.models import Booking
 
-        total: Decimal = Decimal(0)
-        if from_account:
-            bookings = Booking.objects.filter(from_account=self.id, accounting_period=accounting_period.id)
-        else:
-            bookings = Booking.objects.filter(to_account=self.id, accounting_period=accounting_period.id)
+        side = "from_account" if from_account else "to_account"
+        # By the workspace of the account, whatever the request is scoped to.
+        return Booking._base_manager.filter(workspace=self.workspace_id, **{side: self.pk})
 
-        for booking in list(bookings):
-            total += booking.amount
+    @staticmethod
+    def _sum(bookings: QuerySet) -> Decimal:
+        return sum((booking.amount for booking in bookings), Decimal(0))
 
-        return total
+    def clean(self) -> None:
+        super().clean()
+        errors: list[str] = []
+        if self.is_open_reliabilities_account:
+            if self.account_type != "L":
+                errors.append(_("The open liabilities account must be a liabities account"))
+            elif Account._base_manager.filter(
+                    workspace=self.workspace_id, is_open_reliabilities_account=True).exclude(pk=self.pk).exists():
+                errors.append(_("There may only be one open liablities account in the system"))
+        if self.is_open_interest_account and self.account_type != "A":
+            errors.append(_("The open interests account must be an asset account"))
+        if self.is_a_customer_payment_account and self.account_type != "A":
+            errors.append(_("A customer payment account must be an asset account"))
+        if self.is_product_inventory_activa and self.account_type != "A":
+            errors.append(_("A product inventory account must be an asset account"))
+        if errors:
+            raise ValidationError(errors)
 
     def __str__(self) -> str:
         return str(self.account_number) + " " + self.title
@@ -100,43 +112,17 @@ class Account(models.Model):
         verbose_name = _("Account")
         verbose_name_plural = _("Account")
         ordering = ["account_number"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace"],
+                condition=models.Q(is_open_interest_account=True),
+                name="accounting_one_open_interest_account",
+                violation_error_message=gettext_lazy("There may only be one open intrests account in the system"),
+            ),
+        ]
 
 
-class AccountForm(forms.ModelForm):
-    """AccountForm is used to overwrite the clean method of the
-    original form and to add an additional checks to the model"""
-
-    class Meta:
-        model = Account
-        fields = "__all__"
-
-    def clean(self) -> dict[str, Any]:
-        super().clean()
-        errors: list[str] = []
-        if self.cleaned_data["is_open_reliabilities_account"]:
-            open_reliabilities_account = Account.objects.filter(is_open_reliabilities_account=True)
-            if self.cleaned_data["account_type"] != "L":
-                errors.append(_("The open liabilities account must be a liabities account"))
-            elif open_reliabilities_account:
-                errors.append(_("There may only be one open liablities account in the system"))
-        if self.cleaned_data["is_open_interest_account"]:
-            open_interest_account = Account.objects.filter(is_open_interest_account=True)
-            if self.cleaned_data["account_type"] != "A":
-                errors.append(_("The open interests account must be an asset account"))
-            elif open_interest_account:
-                errors.append(_("There may only be one open intrests account in the system"))
-        if self.cleaned_data["is_a_customer_payment_account"]:
-            if self.cleaned_data["account_type"] != "A":
-                errors.append(_("A customer payment account must be an asset account"))
-        if self.cleaned_data["is_product_inventory_activa"]:
-            if self.cleaned_data["account_type"] != "A":
-                errors.append(_("A product inventory account must be an asset account"))
-        if len(errors) > 0:
-            raise forms.ValidationError(errors)
-        return self.cleaned_data
-
-
-class OptionAccount(admin.ModelAdmin):
+class OptionAccount(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     list_display = ("account_number", "account_type", "title", "sum_of_all_bookings")
     list_display_links = ("account_number", "account_type", "title", "sum_of_all_bookings")
     fieldsets = (
@@ -157,5 +143,3 @@ class OptionAccount(admin.ModelAdmin):
         ),
     )
     save_as = True
-
-    form = AccountForm

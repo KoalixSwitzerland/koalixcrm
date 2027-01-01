@@ -4,21 +4,23 @@ from django.db import models
 from django.utils.translation import gettext as _
 
 from koalixcrm.accounting.models import Account
+from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
+from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
 
 
-class ProductCategory(models.Model):
+class ProductCategory(WorkspaceScopedModel):
     id = models.BigAutoField(primary_key=True)
     title = models.CharField(verbose_name=_("Product Category Title"), max_length=50)
     profit_account = models.ForeignKey(
         Account,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Profit Account"),
         limit_choices_to={"account_type": "E"},
         related_name="db_profit_account",
     )
     loss_account = models.ForeignKey(
         Account,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Loss Account"),
         limit_choices_to={"account_type": "S"},
         related_name="db_loss_account",
@@ -33,7 +35,7 @@ class ProductCategory(models.Model):
         return self.title
 
 
-class OptionProductCategory(admin.ModelAdmin):
+class OptionProductCategory(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     list_display = ("title", "profit_account", "loss_account")
     list_display_links = ("title", "profit_account", "loss_account")
     fieldsets = ((_("Basics"), {"fields": ("title", "profit_account", "loss_account")}),)

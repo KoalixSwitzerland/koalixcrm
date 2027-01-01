@@ -37,14 +37,9 @@ def _cascades_without_right(role):
                     yield f'{model.__name__} -> {target.__name__}'
 
 
-#: Open: no role has rights on accounting, so a product with an accounting
-#: category is deleted by superusers only.
-_KNOWN = {Role.ADMIN: ['Product -> ProductCategoryAssignment']}
-
-
 @pytest.mark.parametrize('role', Role.values)
 def test_a_cascade_needs_no_further_right(role):
-    assert sorted(_cascades_without_right(role)) == _KNOWN.get(role, [])
+    assert sorted(_cascades_without_right(role)) == []
 
 
 @pytest.fixture

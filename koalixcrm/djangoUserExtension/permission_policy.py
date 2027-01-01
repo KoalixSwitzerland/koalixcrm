@@ -8,7 +8,7 @@ TABLE = PolicyTable(
     #    Admin Sales Purch Wareh Accnt PData PMgr Empl Viewer
     # Document templates
     row('TextParagraphInDocumentTemplate DocumentTemplate InvoiceTemplate QuotationTemplate '
-        'DespatchAdviceTemplate PaymentReminderTemplate PurchaseOrderTemplate SalesOrderTemplate '
+        'DespatchAdviceTemplate CreditNoteTemplate PaymentReminderTemplate PurchaseOrderTemplate SalesOrderTemplate '
         'ProfitLossStatementTemplate BalanceSheetTemplate MonthlyProjectSummaryTemplate '
         'WorkReportTemplate TemplateSet',
         V  , L  , L  , L  , L  , NO , L  , NO , L),

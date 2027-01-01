@@ -15,7 +15,8 @@ from koalixcrm.accounting.serializers.account_serializer import (
 from koalixcrm.accounting.serializers.accounting_period_serializer import (
     OptionAccountingPeriodJSONSerializer,
 )
-from koalixcrm.shared.serializer_relations import apply_update
+from koalixcrm.core.serializers.tax_serializer import OptionTaxJSONSerializer
+from koalixcrm.shared.serializer_relations import apply_update, require_ids
 
 
 class UserJSONSerializer(serializers.ModelSerializer):
@@ -33,7 +34,10 @@ class BookingJSONSerializer(serializers.ModelSerializer):
     from_account = OptionAccountJSONSerializer(allow_null=False)
     to_account = OptionAccountJSONSerializer(allow_null=False)
     booking_date = serializers.DateTimeField(format="%Y-%m-%dT%H:%M", input_formats=None, allow_null=False)
-    booking_reference = serializers.CharField(allow_null=True)
+    booking_reference = serializers.PrimaryKeyRelatedField(read_only=True)
+    credit_note_reference = serializers.PrimaryKeyRelatedField(read_only=True)
+    entry_kind = serializers.CharField(read_only=True)
+    tax = OptionTaxJSONSerializer(read_only=True)
     accounting_period = OptionAccountingPeriodJSONSerializer(allow_null=False)
     staff = UserJSONSerializer(required=False, allow_null=True)
 
@@ -48,47 +52,27 @@ class BookingJSONSerializer(serializers.ModelSerializer):
             "booking_date",
             "staff",
             "booking_reference",
+            "credit_note_reference",
+            "entry_kind",
+            "tax",
             "accounting_period",
         )
         depth = 1
 
     def create(self, validated_data: dict[str, Any]) -> Booking:
-        booking = Booking()
-        booking.description = validated_data["description"]
-        booking.amount = validated_data["amount"]
-        booking.booking_date = validated_data["booking_date"]
-        booking.booking_reference = validated_data["booking_reference"]
-
+        require_ids(validated_data, ('from_account', 'to_account', 'accounting_period'))
         user = self.context["request"].user
-        booking.staff = user
-        booking.last_modified_by = user
-
-        # Deserialize from account
-        from_account = validated_data.pop("from_account")
-        if from_account:
-            if from_account.get("id", None):
-                booking.from_account = Account.objects.get(id=from_account.get("id", None))
-            else:
-                booking.from_account = None
-
-        # Deserialize to account
-        to_account = validated_data.pop("to_account")
-        if to_account:
-            if to_account.get("id", None):
-                booking.to_account = Account.objects.get(id=to_account.get("id", None))
-            else:
-                booking.to_account = None
-
-        # Deserialize to accounting period
-        accounting_period = validated_data.pop("accounting_period")
-        if accounting_period:
-            if accounting_period.get("id", None):
-                booking.accounting_period = AccountingPeriod.objects.get(id=accounting_period.get("id", None))
-            else:
-                booking.accounting_period = None
-
-        booking.save()
-        return booking
+        return Booking.objects.create(
+            workspace=validated_data["workspace"],
+            description=validated_data.get("description"),
+            amount=validated_data["amount"],
+            booking_date=validated_data["booking_date"],
+            from_account=Account.objects.get(id=validated_data["from_account"]["id"]),
+            to_account=Account.objects.get(id=validated_data["to_account"]["id"]),
+            accounting_period=AccountingPeriod.objects.get(id=validated_data["accounting_period"]["id"]),
+            staff=user,
+            last_modified_by=user,
+        )
 
     def update(self, booking: Booking, validated_data: dict[str, Any]) -> Booking:
         # Whoever changes a booking is its staff; what the client sends there is not used.

@@ -10,7 +10,6 @@ from rest_framework import permissions
 #: `(app_label, model_name)`, lower-cased to match Django's own conventions.
 SHARED_MASTER_DATA: frozenset[tuple[str, str]] = frozenset({
     ('core', 'currency'),
-    ('core', 'tax'),
     ('core', 'unit'),
     ('products', 'attributedefinition'),
     ('products', 'attributegroup'),

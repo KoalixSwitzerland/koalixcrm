@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from koalixcrm.accounting.models.account import Account
 from koalixcrm.accounting.views.account_view_set import AccountViewSet
+from koalixcrm.core.tests.factories.workspace_factory import DefaultWorkspaceFactory
 from koalixcrm.shared.tests.ordering_totality import OrderingTotalityTestCaseMixin
 
 
@@ -24,10 +25,14 @@ class TestAccountOrderingTotality(OrderingTotalityTestCaseMixin):
     pagination_page_size = 3
     tie_group_size = 7
 
+    def view_kwargs(self):
+        return {"workspace_id": DefaultWorkspaceFactory().pk}
+
     @staticmethod
     def create_tied_rows(count):
         return [
             Account.objects.create(
+                workspace=DefaultWorkspaceFactory(),
                 account_number=4000,  # identical for every row -> genuine tie group
                 title=f"Tied Account {i}",
                 account_type="A",

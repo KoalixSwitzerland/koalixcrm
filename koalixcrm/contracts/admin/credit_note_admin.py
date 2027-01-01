@@ -1,19 +1,11 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from django.contrib import admin, messages
+from django.contrib import admin
 from django.utils.translation import gettext as _
 
 from koalixcrm.contracts.admin.commercial_document_admin import OptionCommercialDocument
 from koalixcrm.contracts.models.credit_note import CreditNote
-from koalixcrm.core.admin.action_permissions import requires
-from koalixcrm.core.exceptions import BookingNotPossible
-
-if TYPE_CHECKING:
-    from django.db.models import QuerySet
-    from django.http import HttpRequest
 
 
 class OptionCreditNote(OptionCommercialDocument):
@@ -24,27 +16,15 @@ class OptionCreditNote(OptionCommercialDocument):
     list_filter = OptionCommercialDocument.list_filter + ("status",)
     ordering = OptionCommercialDocument.ordering
     search_fields = OptionCommercialDocument.search_fields
+    locked_fields = OptionCommercialDocument.locked_fields + ("corrects_invoice", "issue_date")
     fieldsets = OptionCommercialDocument.fieldsets + (
         (_("Credit Note specific"), {"fields": ("corrects_invoice", "status", "issue_date", "reason")}),
     )
 
-    @requires('accounting.add_booking')
-    def register_credit_note_in_accounting(self, request: HttpRequest, queryset: QuerySet[CreditNote]) -> None:
-        for credit_note in queryset:
-            try:
-                credit_note.register_credit_note_in_accounting(request)
-            except BookingNotPossible as error:
-                self.message_user(
-                    request, f"Did not register Credit Note {credit_note.pk} in Accounting: {error}",
-                    level=messages.ERROR)
-
-    register_credit_note_in_accounting.short_description = _("Register Credit Note in Accounting")
-
     save_as = OptionCommercialDocument.save_as
     inlines = OptionCommercialDocument.inlines
 
-    actions = ["create_pdf_async", "register_credit_note_in_accounting"]
-
+    actions = ["create_pdf_async"]
 
 class InlineCreditNote(admin.TabularInline):
     model = CreditNote

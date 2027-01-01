@@ -331,9 +331,11 @@ v2.0.0 keeps the data of every workspace apart. Do these things after the upgrad
   document, a currency used by a contract, or a user with documents or bookings) can no longer be deleted.
   Over REST the answer is 409, and the admin lists the blocking records. Deactivate users and workspaces
   instead of deleting them.
-- **Shared master data is changed by superusers only.** Units, tax rates, currencies, classifications, movement
+- **Shared master data is changed by superusers only.** Units, currencies, classifications, movement
   reason codes and global attribute definitions and groups are shared by all workspaces. Everybody else can
   read them.
+- **Every workspace has its own tax rates.** After the upgrade from 1.14.x they are in the `Default Workspace`. On a
+  database that already has several workspaces, each of them gets every tax rate. A new workspace starts without.
 - **Workspaces and roles are managed by superusers only.** Other users with the model right can read those of
   their own workspaces.
 - **New records belong to the active workspace.** This also holds for superusers. Switch the workspace on the
@@ -344,12 +346,13 @@ v2.0.0 keeps the data of every workspace apart. Do these things after the upgrad
 - **Amounts are rounded half up** to the rounding step of the currency; 1.14 cut the rest off. With a step of
   0.05, 23.125 is now 23.15 instead of 23.10. A document can therefore show a total that differs by one step when
   its prices are calculated again.
-- **Booking into the accounting** covers invoices without tax and payments. An invoice with tax and a credit note
-  are refused with a message; book them by hand. Every position needs a product with an accounting product
-  category. If the positions use several profit accounts, their sum must equal the total of the invoice.
-- **A credit note made from an invoice has no document template.** Choose one in the field "Referred Template" of
-  the credit note before you print it.
-- **A payment is registered for one invoice at a time**, into an account other than the open interest account.
+- **Booking into the accounting** covers invoices with and without tax, credit notes, payments and refunds, see
+  [Booking documents](#booking-documents).
+- **Credit notes have their own document template.** A credit note made from an invoice takes the "Credit note
+  template" of the template set of the contract. Create such a template and enter it in your template sets;
+  without it, choose one in the field "Referred Template" of the credit note before you print it.
+- **A payment is registered for one invoice at a time**, into an asset account other than the open interest
+  account.
 - **Invoices and payment reminders need a billing cycle** on the party. Without one, the admin says so.
 - **"Create project"** on a document that already has a project leaves the project and its tasks as they are and
   adds a task for every position that has none. A project that an earlier version made from a document without
@@ -391,10 +394,61 @@ access. Everybody with a role reads the shared master data.
 | Subscription types | read | read | read | read | read | read | read | read | read |
 | Document templates | edit | read | read | read | read | - | read | - | read |
 | User profiles (user extensions and their addresses, emails, phones) | edit | - | - | - | - | - | - | - | - |
+| Accounting | edit | - | - | - | create, change | - | - | - | - |
+| Tax rates | edit | read | read | read | create, change | read | read | read | read |
 | PDF jobs | read all | own | own | own | own | - | own | - | own |
 
-No role has rights on accounting (accounts, bookings, accounting periods); only superusers do. Workspaces and
-identity providers are managed by superusers only.
+Accounting (accounts, bookings, accounting periods, product categories, the accounts of products and tax rates,
+accounting settings) follows the roles Admin (edit) and Accounting (create, change); every other role has no access.
+Workspaces and identity providers are managed by superusers only.
+
+### Accounting is kept per workspace
+
+Every account, period, booking, product category, account assignment and accounting setting belongs to one
+workspace, and every sum and report counts the rows of one workspace only. The migration does the following with
+your data:
+
+- **Workspace.** After the upgrade from 1.14.x everything is in the `Default Workspace`. On a database that already
+  has several workspaces, the rows go to the workspace that the booked invoices, the assigned products and the
+  report templates of the periods refer to. If they refer to more than one workspace, `migrate` stops before it
+  changes the books and lists the records per workspace.
+- **Open interest account.** A workspace has one. If several accounts carry the flag, the one with the smallest
+  account number keeps it; the others are named in the log.
+- **Existing bookings** of an invoice are marked as the booking of the document (to the open interest account) or as
+  a payment (from it). A booking with an invoice that touches no open interest account gets no mark and is named in
+  the log.
+- **Deleting** an account or a product category that is used is refused.
+- **REST:** the document references of a booking (`booking_reference`, `credit_note_reference`) and `entry_kind`
+  are read only; the references are the ID of the document or `null`.
+
+### Booking documents
+
+Before the first booking, every workspace needs in the accounting:
+
+- **Accounting settings** with the booking currency. Only documents in this currency are booked. The currency is
+  fixed once a document, a payment or a refund is booked; bookings of 1.14.x that are marked as such count.
+- one **open interest account**, the accounting product categories of the products, and for every tax rate the
+  **passiva account**;
+- exactly one **accounting period** that covers the date of the document (invoice: date of creation, credit note:
+  issue date), for payments and refunds the day they are registered.
+
+The booking takes the stored amounts: the net amount per profit account and tax rate, and the tax per tax rate. Each
+of these bookings shows its tax rate, so that turnover and tax can be told apart for the tax return. Nothing is
+priced again. A document is booked completely or not at all. It is refused, with the reason, if for example a
+position has no product or no product category (the message names the positions), or if the positions no longer
+give the stored totals; recalculate such a document first. Differences that come from rounding alone, as in
+documents calculated with 1.14.x, are accepted, and the stored totals are booked.
+
+**When a tax rate changes**, create a new tax rate with its accounts and give it to the products. A tax rate that
+is booked cannot be changed or deleted. Documents calculated before keep the old rate when they are booked. If you
+already changed the rate itself in 1.14, older documents that are not booked yet are refused, because no tax rate
+gives their tax; create the old rate again and book them.
+
+A booked document no longer changes: its positions, discount, currency and amounts, for a credit note also the
+issue date and the corrected invoice. It is not recalculated. Its status and other fields stay editable. This
+holds for superusers too; REST answers 409. Correct a booked invoice with a credit note. Bookings that refer to a
+document cannot be changed or deleted, and no booking can be given such a reference by hand. The booking list on
+the page of a period is read only.
 
 ## Verify the upgrade
 

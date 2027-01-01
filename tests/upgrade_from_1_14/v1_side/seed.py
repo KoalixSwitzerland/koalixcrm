@@ -71,11 +71,13 @@ def build():
     account_specs = [
         (1000, "Kasse", "A"), (1020, "Bank Zürcher Kantonalbank", "A"), (2000, "Verbindlichkeiten", "L"),
         (3000, "Erlöse Dienstleistungen", "E"), (4000, "Aufwand Material", "S"),
+        # 1.14 allows the open interest flag more than once; the upgrade keeps the smallest number.
+        (1100, "Debitoren", "A"), (1109, "Debitoren alt", "A"),
     ]
     accounts = [
         Account.objects.create(
             account_number=number, title=title, account_type=kind, description="Konto %d Übersicht" % number,
-            is_open_reliabilities_account=False, is_open_interest_account=False,
+            is_open_reliabilities_account=False, is_open_interest_account=number in (1100, 1109),
             is_product_inventory_activa=False, is_a_customer_payment_account=number == 1020,
         )
         for number, title, kind in account_specs
@@ -83,6 +85,8 @@ def build():
     category = ProductCategory.objects.create(
         title="Dienstleistungen Größe", profit_account=accounts[3], loss_account=accounts[4],
     )
+    tax.account_activa, tax.account_passiva = accounts[0], accounts[2]
+    tax.save()
     template_set = StandardTemplateSetFactory(title="Vorlagensatz Standard")
 
     groups = [StandardCustomerGroupFactory(name=name) for name in GROUP_NAMES]
@@ -214,6 +218,17 @@ def build():
             from_account=accounts[index], to_account=accounts[3 + (index % 2)], amount="%d.25" % (500 + index),
             description="Buchung %d Zahlungseingang für Müller" % index, booking_reference=invoices[index],
             booking_date=datetime.datetime(2018, 6, 1 + index, 12, 0, tzinfo=datetime.timezone.utc),
+            accounting_period=period, staff=staff, last_modified_by=staff,
+        )
+    # A booked invoice and its payment, as the 1.14 invoice actions wrote them.
+    debtors, bank, income = accounts[5], accounts[1], accounts[3]
+    for from_account, to_account, description in (
+        (income, debtors, "Rechnung gebucht"),
+        (debtors, bank, "Zahlung erfasst"),
+    ):
+        Booking.objects.create(
+            from_account=from_account, to_account=to_account, amount="420.00", description=description,
+            booking_reference=invoices[0], booking_date=datetime.datetime(2018, 7, 1, 12, 0, tzinfo=datetime.timezone.utc),
             accounting_period=period, staff=staff, last_modified_by=staff,
         )
 

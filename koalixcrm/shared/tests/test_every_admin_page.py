@@ -11,11 +11,8 @@ from django.contrib import admin
 from django.test import RequestFactory
 from django.urls import reverse
 
-from koalixcrm.accounting.models import ProductCategory, ProductCategoryAssignment, TaxAccountAssignment
-from koalixcrm.accounting.tests.factories.booking_factory import StandardBookingFactory
 from koalixcrm.core.models.oidc_tenant import OidcTenant
 from koalixcrm.core.models.service_account_grant import ServiceAccountGrant
-from koalixcrm.core.tests.factories.tax_factory import StandardTaxFactory
 from koalixcrm.reporting.tests.factories.agreement_status_factory import AgreedAgreementStatusFactory
 from koalixcrm.reporting.tests.factories.agreement_type_factory import StandardAgreementTypeFactory
 from koalixcrm.reporting.tests.factories.estimation_status_factory import StartedEstimationStatusFactory
@@ -51,11 +48,6 @@ def test_every_named_action_exists(admin_user):
 
 def _rows_without_workspace(tenant: Tenant) -> None:
     """One row of each registered model that ``Tenant`` cannot build."""
-    booking = StandardBookingFactory()
-    category = ProductCategory.objects.create(
-        title='pages', profit_account=booking.from_account, loss_account=booking.to_account)
-    ProductCategoryAssignment.objects.create(product_type=tenant['Product'], category=category)
-    TaxAccountAssignment.objects.create(tax=StandardTaxFactory(), activa_account=booking.to_account)
     make_member(tenant.workspace, username='pages-member')
     OidcTenant.objects.create(alias='pages', issuer='https://idp.example.com/pages')
     ServiceAccountGrant.objects.create(user=tenant.user('service'))

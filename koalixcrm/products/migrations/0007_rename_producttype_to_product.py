@@ -33,6 +33,8 @@ from __future__ import annotations
 
 from django.db import migrations, models
 
+from koalixcrm.migration_utils import if_installed
+
 
 class Migration(migrations.Migration):
 
@@ -50,8 +52,8 @@ class Migration(migrations.Migration):
         # unconstrained and can flip depending on what else has been added to
         # the graph.
         ('contract_object_management', '0016_remove_commercialdocumentmedia_pdf_export_process_and_more'),
-        ('accounting', '0003_tax_and_category_assignments'),
-        ('subscriptions', '0001_initial'),
+        *if_installed('koalixcrm.accounting', ('accounting', '0003_tax_and_category_assignments')),
+        *if_installed('koalixcrm.subscriptions', ('subscriptions', '0001_initial')),
         ('core', '0008_remove_roleinworkspace_crm_riw_group_ws_idx_and_more'),
     ]
 

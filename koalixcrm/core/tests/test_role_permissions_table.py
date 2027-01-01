@@ -74,22 +74,23 @@ TABLE = [
     ('Estimations', 'V - - - L - V - -', 'Estimation Agreement'),
     ('Working times', 'V - - - L - B E -', 'Work'),
     ('People and rates', 'V - - - L - L - -', 'HumanResource ResourceManager Resource ResourcePrice'),
-    # The accounting models have no workspace, so no role reaches them.
-    ('Accounting', '- - - - - - - - -',
-     'Account Booking AccountingPeriod ProductCategory ProductCategoryAssignment TaxAccountAssignment'),
+    ('Accounting', 'V - - - B - - - -',
+     'Account Booking AccountingPeriod ProductCategory ProductCategoryAssignment TaxAccountAssignment '
+     'AccountingSettings'),
     ('Subscriptions', 'V B - - L - - - L', 'Subscription'),
     ('Subscription events', 'V V - - L - - - L', 'SubscriptionEvent'),
     ('Subscription types', 'L L L L L L L L L', 'SubscriptionType'),
     ('Document templates', 'V L L L L - L - L',
      'TextParagraphInDocumentTemplate DocumentTemplate InvoiceTemplate QuotationTemplate '
-     'DespatchAdviceTemplate PaymentReminderTemplate PurchaseOrderTemplate SalesOrderTemplate '
+     'DespatchAdviceTemplate CreditNoteTemplate PaymentReminderTemplate PurchaseOrderTemplate SalesOrderTemplate '
      'ProfitLossStatementTemplate BalanceSheetTemplate MonthlyProjectSummaryTemplate WorkReportTemplate '
      'TemplateSet'),
     ('User profiles', 'V - - - - - - - -',
      'UserExtension UserAddressAssignment UserPhoneAssignment UserEmailAssignment'),
     ('PDF jobs', 'L E E E E - E - E', 'PDFExportProcess'),
+    ('Tax rates', 'V L L L B L L L L', 'Tax'),
     ('Shared master data', 'L L L L L L L L L',
-     'Currency Tax Unit Classification ClassificationNode MovementReasonCode AgreementStatus AgreementType '
+     'Currency Unit Classification ClassificationNode MovementReasonCode AgreementStatus AgreementType '
      'EstimationStatus ProjectLinkType ProjectStatus ReportingPeriodStatus ResourceType TaskLinkType TaskStatus'),
     ('Roles in a workspace', 'L - - - - - - - -', 'RoleInWorkspace'),
     ('Superusers only', '- - - - - - - - -', 'Workspace OidcTenant ServiceAccountGrant WorkspaceSwitchEvent'),

@@ -14,9 +14,10 @@ from koalixcrm.accounting.serializers.accounting_period_serializer import (
 )
 from koalixcrm.core.report_access import report_permissions
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 
 
-class AccountingPeriodViewSet(BaseModelViewSet):
+class AccountingPeriodViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
     queryset = AccountingPeriod.objects.all()
     serializer_class = AccountingPeriodJSONSerializer
     action_permissions = {'report_data': [lambda view: report_permissions(view.queryset.model)]}

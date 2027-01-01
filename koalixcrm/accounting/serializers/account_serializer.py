@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from rest_framework import serializers
 
 from koalixcrm.accounting.models.account import Account
@@ -84,3 +85,19 @@ class AccountJSONSerializer(serializers.ModelSerializer):
             "is_a_customer_payment_account",
         )
         depth = 1
+
+    def validate(self, attrs: dict) -> dict:
+        """The rules of the model, for the row as it would be saved."""
+        account = Account()
+        if self.instance is not None:
+            account = Account._base_manager.get(pk=self.instance.pk)
+        else:
+            account.workspace = self.context["view"]._resolve_workspace()
+        for name, value in attrs.items():
+            setattr(account, name, value)
+        try:
+            account.clean()
+            account.validate_constraints()
+        except ValidationError as error:
+            raise serializers.ValidationError({"non_field_errors": error.messages}) from error
+        return attrs

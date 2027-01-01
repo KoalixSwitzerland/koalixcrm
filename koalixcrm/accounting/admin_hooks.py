@@ -18,6 +18,7 @@ def _patch_tax_admin() -> None:
     from koalixcrm.accounting.admin.tax_account_assignment_admin import (
         TaxAccountAssignmentInline,
     )
+    from koalixcrm.accounting.document_booking import tax_is_booked
     from koalixcrm.core.models.tax import Tax
 
     try:
@@ -25,6 +26,7 @@ def _patch_tax_admin() -> None:
     except KeyError:
         return
     existing_cls = type(existing)
+    existing_cls.is_fixed = staticmethod(tax_is_booked)
     if TaxAccountAssignmentInline in getattr(existing_cls, "inlines", ()):
         return
     existing_cls.inlines = tuple(getattr(existing_cls, "inlines", ())) + (TaxAccountAssignmentInline,)

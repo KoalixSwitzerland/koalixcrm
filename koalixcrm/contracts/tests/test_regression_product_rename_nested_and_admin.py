@@ -127,6 +127,19 @@ class TestNestedPdfExportSerializerRegression:
             {"rate": str(product.get_tax_rate()), "taxable_amount": "100.00", "tax_amount": "8.10"}
         ]
 
+    def test_nested_endpoint_shows_the_calculated_rate_after_the_product_got_another(self, admin_user, product):
+        document = StandardInvoiceFactory.create()
+        calculated = product.tax_class
+        _position(document, product, calculated_tax_class=calculated)
+        product.tax_class = StandardTaxFactory.create(name="other", tax_rate="9.90")
+        product.save()
+
+        data = _nested(admin_user, document, "invoices").json()
+
+        nested_product = data["items"][0]["product_type"]
+        assert nested_product["tax_class"] == {"id": calculated.id, "name": calculated.name}
+        assert nested_product["tax_rate"] == data["tax_summary"][0]["rate"] == "8.10"
+
     def test_nested_endpoint_with_position_without_product(self, admin_user):
         document = StandardQuotationFactory.create()
         position = _position(document, None, position_tax_rate=Decimal("2.60"))

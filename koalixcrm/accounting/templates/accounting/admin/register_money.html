@@ -1,6 +1,6 @@
 {% extends "admin/base.html" %}
 {% block title %}
-Register Payment Amount
+Register Amount
 {% endblock %}
 
 {% block content %}
@@ -13,7 +13,7 @@ Register Payment Amount
     <table>
         {{ form.as_table }}
     </table>
-    <input type="hidden" name="action" value="register_payment_in_accounting"/>
+    <input type="hidden" name="action" value="{{ action }}"/>
     <input type="hidden" name="post" value="yes"/>
     <input type="submit" name="cancel" value="cancel"/>
     <input type="submit" name="register" value="register"/>

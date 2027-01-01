@@ -52,6 +52,13 @@ def _bound_form(form_class: type, workspace: Any, superuser: bool) -> type:
             super().__init__(*args, **kwargs)
             _bind_to_workspace(self, workspace.pk, superuser)
 
+        def _get_validation_exclusions(self) -> set:
+            # Unique constraints that contain the workspace are checked, too.
+            exclusions = super()._get_validation_exclusions()
+            if self.instance.workspace_id is not None:
+                exclusions.discard('workspace')
+            return exclusions
+
         def _post_clean(self) -> None:
             # The chosen scope decides whether there is a workspace at all, and
             # the model validation has to see the result.

@@ -6,6 +6,9 @@ These operations make migrations work for BOTH:
 - Upgrades from old monolithic CRM -> tables already exist, skip creation
 """
 
+from typing import Any
+
+from django.apps import apps
 from django.db import migrations
 
 
@@ -143,3 +146,13 @@ class RunPythonCheckingConstraints(migrations.RunPython):
     def database_backwards(self, app_label, schema_editor, from_state, to_state):
         super().database_backwards(app_label, schema_editor, from_state, to_state)
         check_deferred_constraints(schema_editor)
+
+
+def if_installed(app_name: str, *items: Any) -> list:
+    """``items`` when the app is installed, nothing otherwise.
+
+    For the dependencies, fields and operations of a migration that name an
+    optional app. With the app installed the migration is what it always was.
+    Whether it is installed is decided before the first ``migrate``.
+    """
+    return list(items) if apps.is_installed(app_name) else []

@@ -14,7 +14,9 @@ from django.utils.translation import gettext as _
 from koalixcrm.accounting.exceptions import AccountingPeriodNotFound
 from koalixcrm.accounting.models.account import Account
 from koalixcrm.accounting.models.booking import InlineBookings
-from koalixcrm.core.admin.action_permissions import ActionPermissionsMixin, requires
+from koalixcrm.core.admin.action_permissions import requires
+from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
+from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
 from koalixcrm.core.pdf_export_messages import pdf_export_queued_message
 from koalixcrm.core.report_access import report_permissions
 
@@ -22,7 +24,8 @@ if TYPE_CHECKING:
     from django.http import HttpRequest
 
 
-class AccountingPeriod(models.Model):
+
+class AccountingPeriod(WorkspaceScopedModel):
     """Accounting period represents the equivalent of the business logic element of a fiscal year
     the accounting period is referred in the booking and is used as a supporting object to generate
     balance sheets and profit/loss statements"""
@@ -49,67 +52,45 @@ class AccountingPeriod(models.Model):
     )
 
     def overall_earnings(self) -> Decimal:
-        earnings: Decimal = Decimal(0)
-        for account in list(Account.objects.all()):
-            if account.account_type == "E":
-                earnings += account.sum_of_all_bookings_within_accounting_period(self)
-        return earnings
+        return sum((account.sum_of_all_bookings_within_accounting_period(self)
+                    for account in self._accounts_of_type("E")), Decimal(0))
 
     def overall_spendings(self) -> Decimal:
-        spendings: Decimal = Decimal(0)
-        for account in list(Account.objects.all()):
-            if account.account_type == "S":
-                spendings += account.sum_of_all_bookings_within_accounting_period(self)
-        return spendings
+        return sum((account.sum_of_all_bookings_within_accounting_period(self)
+                    for account in self._accounts_of_type("S")), Decimal(0))
 
     def overall_assets(self) -> Decimal:
-        assets: Decimal = Decimal(0)
-        for account in list(Account.objects.all()):
-            if account.account_type == "A":
-                assets += account.sum_of_all_bookings_through_now(self)
-        return assets
+        return sum((account.sum_of_all_bookings_through_now(self)
+                    for account in self._accounts_of_type("A")), Decimal(0))
 
     def overall_liabilities(self) -> Decimal:
-        liabilities: Decimal = Decimal(0)
-        for account in list(Account.objects.all()):
-            if account.account_type == "L":
-                liabilities += account.sum_of_all_bookings_through_now(self)
-        return liabilities
+        return sum((account.sum_of_all_bookings_through_now(self)
+                    for account in self._accounts_of_type("L")), Decimal(0))
+
+    def _accounts_of_type(self, account_type: str) -> QuerySet[Account]:
+        return Account._base_manager.filter(workspace=self.workspace_id, account_type=account_type)
 
     @staticmethod
-    def get_current_valid_accounting_period() -> AccountingPeriod:
-        """Returns the accounting period that is currently valid. Valid is an accounting_period when the current date
-          lies between begin and end of the accounting_period
-
-        Args:
-          no arguments
-
-        Returns:
-          accounting_period (AccoutingPeriod)
+    def covering(workspace_id: int, day: date) -> AccountingPeriod:
+        """The one accounting period of the workspace that covers ``day``.
 
         Raises:
-          AccountingPeriodNotFound when there is no valid accounting Period"""
-        for accounting_period in AccountingPeriod.objects.all():
-            if accounting_period.begin <= date.today() <= accounting_period.end:
-                return accounting_period
-        raise AccountingPeriodNotFound("The accounting period was not found")
+          AccountingPeriodNotFound when there is none or more than one"""
+        periods = list(AccountingPeriod._base_manager.filter(
+            workspace=workspace_id, begin__lte=day, end__gte=day)[:2])
+        if len(periods) != 1:
+            text = _("More than one accounting period covers %(day)s.") if periods \
+                else _("No accounting period covers %(day)s.")
+            raise AccountingPeriodNotFound(text % {"day": day})
+        return periods[0]
 
     def get_all_prior_accounting_periods(self) -> list[AccountingPeriod]:
-        """Returns the accounting period that is currently valid. Valid is an accountingPeriod when the current date
-          lies between begin and end of the accountingPeriod
-
-        Args:
-          no arguments
-
-        Returns:
-          accounting_period (List of AccoutingPeriod)
+        """The periods of the same workspace that end before this one begins.
 
         Raises:
-          AccountingPeriodNotFound when there is no valid accounting Period"""
-        accounting_periods: list[AccountingPeriod] = []
-        for accounting_period in AccountingPeriod.objects.all():
-            if accounting_period.end < self.begin:
-                accounting_periods.append(accounting_period)
+          AccountingPeriodNotFound when there is none"""
+        accounting_periods = list(AccountingPeriod._base_manager.filter(
+            workspace=self.workspace_id, end__lt=self.begin))
         if not accounting_periods:
             raise AccountingPeriodNotFound("Accounting Period does not exist")
         return accounting_periods
@@ -146,7 +127,7 @@ class AccountingPeriodForm(forms.ModelForm):
         return self.cleaned_data
 
 
-class OptionAccountingPeriod(ActionPermissionsMixin, admin.ModelAdmin):
+class OptionAccountingPeriod(WorkspaceScopedModelAdmin, admin.ModelAdmin):
     list_display = ("title", "begin", "end", "template_set_balance_sheet", "template_profit_loss_statement")
     list_display_links = ("title", "begin", "end", "template_set_balance_sheet", "template_profit_loss_statement")
     fieldsets = (
@@ -161,16 +142,6 @@ class OptionAccountingPeriod(ActionPermissionsMixin, admin.ModelAdmin):
     save_as = True
 
     form = AccountingPeriodForm
-
-    def save_formset(self, request: HttpRequest, form: Any, formset: Any, change: bool) -> None:
-        instances = formset.save(commit=False)
-        for instance in instances:
-            if change:
-                instance.last_modified_by = request.user
-            else:
-                instance.last_modified_by = request.user
-                instance.staff = request.user
-            instance.save()
 
     def _enqueue_async_pdf(
         self,

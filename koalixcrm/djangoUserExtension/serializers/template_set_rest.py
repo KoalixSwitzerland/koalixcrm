@@ -6,6 +6,7 @@ from rest_framework import serializers
 
 from koalixcrm.djangoUserExtension.models.document_template import (
     BalanceSheetTemplate,
+    CreditNoteTemplate,
     DespatchAdviceTemplate,
     InvoiceTemplate,
     MonthlyProjectSummaryTemplate,
@@ -19,6 +20,7 @@ from koalixcrm.djangoUserExtension.models.document_template import (
 from koalixcrm.djangoUserExtension.models.template_set import TemplateSet
 from koalixcrm.djangoUserExtension.serializers.document_template_rest import (
     OptionBalanceSheetTemplateJSONSerializer,
+    OptionCreditNoteTemplateJSONSerializer,
     OptionDespatchAdviceTemplateJSONSerializer,
     OptionInvoiceTemplateJSONSerializer,
     OptionMonthlyProjectSummaryTemplateTemplateJSONSerializer,
@@ -35,6 +37,7 @@ class OptionTemplateSetJSONSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(required=False)
     title = serializers.CharField(required=False)
     invoice_template = OptionInvoiceTemplateJSONSerializer(read_only=True)
+    credit_note_template = OptionCreditNoteTemplateJSONSerializer(read_only=True)
     quotation_template = OptionQuotationTemplateJSONSerializer(read_only=True)
     despatch_advice_template = OptionDespatchAdviceTemplateJSONSerializer(read_only=True)
     payment_reminder_template = OptionPaymentReminderTemplateJSONSerializer(read_only=True)
@@ -51,6 +54,7 @@ class OptionTemplateSetJSONSerializer(serializers.ModelSerializer):
             "id",
             "title",
             "invoice_template",
+            "credit_note_template",
             "quotation_template",
             "despatch_advice_template",
             "payment_reminder_template",
@@ -66,6 +70,7 @@ class OptionTemplateSetJSONSerializer(serializers.ModelSerializer):
 class TemplateSetJSONSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(required=False)
     invoice_template = OptionInvoiceTemplateJSONSerializer(required=False, allow_null=True)
+    credit_note_template = OptionCreditNoteTemplateJSONSerializer(required=False, allow_null=True)
     quotation_template = OptionQuotationTemplateJSONSerializer(required=False, allow_null=True)
     despatch_advice_template = OptionDespatchAdviceTemplateJSONSerializer(required=False, allow_null=True)
     payment_reminder_template = OptionPaymentReminderTemplateJSONSerializer(required=False, allow_null=True)
@@ -84,6 +89,7 @@ class TemplateSetJSONSerializer(serializers.ModelSerializer):
             "id",
             "title",
             "invoice_template",
+            "credit_note_template",
             "quotation_template",
             "despatch_advice_template",
             "payment_reminder_template",
@@ -97,6 +103,9 @@ class TemplateSetJSONSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data: dict[str, Any]) -> TemplateSet:
         template_set = TemplateSet()
+        credit_note_template = validated_data.pop("credit_note_template", None)
+        if credit_note_template and credit_note_template.get("id", None):
+            template_set.credit_note_template = CreditNoteTemplate.objects.get(id=credit_note_template["id"])
         # Deserialize invoice template
         invoice_template = validated_data.pop("invoice_template")
         if invoice_template:
@@ -186,6 +195,12 @@ class TemplateSetJSONSerializer(serializers.ModelSerializer):
         template_set.save()
 
     def update(self, template_set: TemplateSet, validated_data: dict[str, Any]) -> TemplateSet:
+        if "credit_note_template" in validated_data:
+            chosen = validated_data.pop("credit_note_template") or {}
+            if chosen.get("id", None):
+                template_set.credit_note_template = CreditNoteTemplate.objects.get(id=chosen["id"])
+            else:
+                template_set.credit_note_template = None
         # Deserialize invoice template
         invoice_template = validated_data.pop("invoice_template")
         if invoice_template:

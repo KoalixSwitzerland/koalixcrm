@@ -68,24 +68,8 @@ class NoSerializationPatternFound(Exception):
         return repr(self.value)
 
 
-class OpenInterestAccountMissing(Exception):
-    def __init__(self, value: Any) -> None:
-        self.value = value
-
-    def __str__(self) -> str:
-        return repr(self.value)
-
-
-class IncompleteInvoice(Exception):
-    def __init__(self, value: Any) -> None:
-        self.value = value
-
-    def __str__(self) -> str:
-        return repr(self.value)
-
-
-class InvoiceAlreadyRegistered(Exception):
-    def __init__(self, value: Any) -> None:
+class AccountingPeriodNotFound(Exception):
+    def __init__(self, value: object) -> None:
         self.value = value
 
     def __str__(self) -> str:
@@ -131,3 +115,7 @@ class ReportingPeriodNotFound(Exception):
 
     def __str__(self) -> str:
         return repr(self.value)
+
+
+class RecordLocked(Exception):
+    """A booked document, its bookings or the booking currency would change."""

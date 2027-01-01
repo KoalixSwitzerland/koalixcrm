@@ -10,6 +10,7 @@ Each app owns its own ``urls.py`` (or ``api_urls.py`` where a legacy HTML
 OpenAPI schema / Swagger / Redoc triplet.
 """
 
+from django.apps import apps
 from django.conf.urls.static import *  # noqa: F401,F403 — keeps legacy `static`/`settings` re-exports
 from django.contrib import admin
 from django.contrib.staticfiles.urls import static
@@ -201,5 +202,11 @@ urlpatterns = [
     path('koalixcrm_reporting/api/redoc/v1/', SpectacularRedocView.as_view(
         url_name='koalixcrm-reporting-api-schema',
     ), name='koalixcrm-reporting-redoc'),
+]
+# The routes of an optional app exist only where it is installed.
+urlpatterns = [
+    entry for entry in urlpatterns
+    if all(name not in str(entry.pattern) or apps.is_installed(f'koalixcrm.{name}')
+           for name in ('accounting', 'reporting'))
 ]
 urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)  # noqa: F405

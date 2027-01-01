@@ -200,13 +200,24 @@ class PositionNestedSerializer(serializers.ModelSerializer):
             "overwrite_product_price",
         )
 
+    def to_representation(self, instance: CommercialDocumentPosition) -> dict[str, Any]:
+        """Shows the tax rate the position was calculated with; the product may have got another one since."""
+        data = super().to_representation(instance)
+        tax = instance.calculated_tax_class
+        if tax is not None and data["product_type"] is not None:
+            data["product_type"] = {
+                **data["product_type"], "tax_class": OptionTaxJSONSerializer(tax).data, "tax_rate": str(tax.tax_rate)}
+        return data
+
 
 def _compute_tax_summary(positions: list[CommercialDocumentPosition]) -> list[dict[str, str]]:
     """Aggregate positions by tax rate. Returns a list ordered by rate."""
     buckets: OrderedDict[str, dict[str, Any]] = OrderedDict()
     for p in positions:
         rate_key = "unknown"
-        if p.product_type is not None:
+        if p.calculated_tax_class is not None:
+            rate_key = str(p.calculated_tax_class.tax_rate)
+        elif p.product_type is not None:
             rate_key = str(p.product_type.get_tax_rate())
         elif p.position_tax_rate is not None:
             rate_key = str(p.position_tax_rate)

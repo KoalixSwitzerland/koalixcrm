@@ -7,8 +7,6 @@ from __future__ import annotations
 
 import pytest
 
-from koalixcrm.accounting.models import ProductCategory
-from koalixcrm.accounting.tests.factories.booking_factory import StandardBookingFactory
 from koalixcrm.contacts.models.party_role import PartyRole
 from koalixcrm.products.tests.factories.classification_factory import (
     StandardClassificationFactory,
@@ -31,8 +29,6 @@ pytestmark = [pytest.mark.back_end_tests, pytest.mark.django_db]
 def test_empty_patch(admin_user):
     tenant = Tenant(make_workspace('patch'), 'patch')
     client = api_client(admin_user)
-    booking = StandardBookingFactory()
-    ProductCategory.objects.create(title='patch', profit_account=booking.from_account, loss_account=booking.to_account)
     # Rows of the shared tables, and the role a product supply requires.
     for factory in (StandardClassificationFactory, StandardClassificationNodeFactory,
                     RelatedToProjectLinkTypeFactory, RelatedToTaskLinkTypeFactory):

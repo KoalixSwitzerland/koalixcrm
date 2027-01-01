@@ -128,6 +128,25 @@ Every REST path now has a workspace segment: `/<service>/api/v1/<workspace_id>/.
 `koalixcrm_products`, `koalixcrm_stock`, `koalixcrm_core`, `koalixcrm_contracts` and `koalixcrm_reporting`.
 Action: change the URLs of your clients.
 
+### Accounting
+
+- Accounting data belongs to a workspace; sums and reports count one workspace only. Action: check the books after
+  the upgrade ([upgrade guide](migration-v1.14.0-to-v2.0.0.md#accounting-is-kept-per-workspace)).
+- The roles Admin (edit) and Accounting (create and change) give access to accounting.
+- Credit notes have their own document template. Action: create one and enter it in your template sets.
+- Tax rates belong to a workspace, and a booked tax rate no longer changes. Action: for a new rate create a new tax
+  rate and give it to the products ([upgrade guide](migration-v1.14.0-to-v2.0.0.md#booking-documents)).
+- Documents are booked per tax rate; the field `tax` of a booking names it.
+- REST: the document references of a booking are IDs and, like `entry_kind` and `tax`, read only.
+- Invoices with tax, credit notes and refunds can be booked. Action: set the booking currency of every workspace
+  and the passiva account of every tax rate ([upgrade guide](migration-v1.14.0-to-v2.0.0.md#booking-documents)).
+- Booked documents and their bookings can no longer be changed; REST answers 409.
+- Plugins: the booking methods of invoices and credit notes are gone; use
+  `koalixcrm.accounting.document_booking`.
+- `koalixcrm.accounting` requires `core`, `djangoUserExtension`, `contracts` and `products`. Action (pip
+  installations): decide before the first `migrate` whether you install it
+  ([optional apps](architecture/optional_apps.md#accounting-is-chosen-before-the-first-migrate)).
+
 ### XSL templates
 
 Every XSL-FO template of 1.14.x (your own and the default templates of releases before v2.0.0) must be migrated

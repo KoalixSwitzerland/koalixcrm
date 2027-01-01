@@ -2,16 +2,13 @@
 """Permissions of the accounting models per role."""
 from __future__ import annotations
 
-from koalixcrm.shared.policy_table import NO, PolicyTable, row
+from koalixcrm.shared.policy_table import NO, B, PolicyTable, V, row
 
-# The accounting models belong to no workspace, so a role in one workspace would
-# reach the books of all of them. No role therefore gets anything here.
 TABLE = PolicyTable(
-    #                                          Admin Sales Purch Wareh Accnt ProdD ProjM Emplo Viewer
-    row('Account Booking AccountingPeriod',     NO,  NO,   NO,   NO,   NO,   NO,   NO,   NO,   NO),
-    row('ProductCategory '
-        'ProductCategoryAssignment '
-        'TaxAccountAssignment',                 NO,  NO,   NO,   NO,   NO,   NO,   NO,   NO,   NO),
+    #    Admin Sales Purch Wareh Accnt ProdD ProjM Emplo Viewer
+    row('Account Booking AccountingPeriod ProductCategory '
+        'ProductCategoryAssignment TaxAccountAssignment AccountingSettings',
+        V  , NO , NO , NO , B  , NO , NO , NO , NO),
     system=('view_accountingperiod',),
 )
 

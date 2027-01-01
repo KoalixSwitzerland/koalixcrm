@@ -11,21 +11,23 @@ exist; `core.Tax` is then a pure tax-rate record.
 
 from django.db import models
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 
 from koalixcrm.accounting.models.account import Account
+from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
 
 
-class TaxAccountAssignment(models.Model):
+class TaxAccountAssignment(WorkspaceScopedModel):
     id = models.BigAutoField(primary_key=True)
-    tax = models.OneToOneField(
+    tax = models.ForeignKey(
         "core.Tax",
         on_delete=models.CASCADE,
-        related_name="account_assignment",
+        related_name="account_assignments",
         verbose_name=_("Tax"),
     )
     activa_account = models.ForeignKey(
         Account,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Activa Account"),
         related_name="tax_account_assignments_as_activa",
         null=True,
@@ -33,7 +35,7 @@ class TaxAccountAssignment(models.Model):
     )
     passiva_account = models.ForeignKey(
         Account,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         verbose_name=_("Passiva Account"),
         related_name="tax_account_assignments_as_passiva",
         null=True,
@@ -44,6 +46,13 @@ class TaxAccountAssignment(models.Model):
         app_label = "accounting"
         verbose_name = _("Tax Account Assignment")
         verbose_name_plural = _("Tax Account Assignments")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "tax"],
+                name="accounting_one_tax_assignment",
+                violation_error_message=gettext_lazy("This tax rate already has its accounts."),
+            ),
+        ]
 
     def __str__(self) -> str:
         return _("Accounting for tax: ") + str(self.tax)

@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from django.db import models
+from typing import Any
+
+from django.db import models, transaction
 from django.utils.translation import gettext as _
 
 import koalixcrm.contracts.models.calculations
@@ -107,6 +109,11 @@ class CommercialDocument(WorkspaceScopedModel):
         verbose_name = _("Commercial Document")
         verbose_name_plural = _("Commercial Documents")
 
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        # The lock of booked documents asks and writes in one transaction.
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+
     def is_complete_with_price(self) -> bool:
         """Checks whether the CommercialDocument is completed with a price, in case the
         CommercialDocument was not completed or the price calculation was not performed,
@@ -143,6 +150,8 @@ class CommercialDocument(WorkspaceScopedModel):
             self.discount = calling_model.discount
 
     def attach_text_paragraphs(self) -> None:
+        if self.template_set is None:
+            return
         default_paragraphs = TextParagraphInDocumentTemplate.objects.filter(document_template=self.template_set)
         for default_paragraph in list(default_paragraphs):
             paragraph = TextParagraphInCommercialDocument()

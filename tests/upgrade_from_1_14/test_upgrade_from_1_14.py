@@ -871,6 +871,46 @@ def test_ac4_non_ascii_values_are_unchanged(upgraded: Scenario):
     assert set(names) <= present, f"non-ASCII names changed by the upgrade: {sorted(set(names) - present)}"
 
 
+# The books of 1.14 know no workspace.
+ACCOUNTING_TABLES = (
+    "accounting_account", "accounting_accountingperiod", "accounting_booking", "accounting_productcategory",
+    "accounting_productcategoryassignment", "accounting_taxaccountassignment",
+)
+
+
+@pytest.mark.parametrize("table", ACCOUNTING_TABLES)
+def test_accounting_rows_are_in_the_default_workspace(upgraded: Scenario, table: str):
+    default = upgraded.db.execute("SELECT id FROM crm_workspace WHERE name = 'Default Workspace'")[0][0]
+    workspaces = [row[0] for row in upgraded.db.execute(f"SELECT workspace_id FROM {table}")]
+    assert workspaces and set(workspaces) == {default}, f"{table}: {workspaces}"
+
+
+def test_accounting_bookings_are_classified(upgraded: Scenario):
+    rows = upgraded.db.execute("SELECT description, entry_kind, credit_note_reference_id FROM accounting_booking")
+    kinds = {description: kind for description, kind, _ in rows}
+    assert kinds.pop("Rechnung gebucht") == "document"
+    assert kinds.pop("Zahlung erfasst") == "payment"
+    assert kinds and set(kinds.values()) == {""}, kinds
+    assert all(credit_note is None for *_, credit_note in rows)
+
+
+def test_accounting_keeps_one_open_interest_account(upgraded: Scenario):
+    rows = upgraded.db.execute("SELECT account_number, is_open_interest_account FROM accounting_account")
+    assert [number for number, flag in rows if flag] == [1100]
+
+
+def test_accounting_assignments_replace_the_1_14_columns(upgraded: Scenario):
+    categories = upgraded.db.execute(
+        "SELECT c.title FROM accounting_productcategoryassignment a "
+        "JOIN accounting_productcategory c ON c.id = a.category_id")
+    assert [title for (title,) in categories] == ["Dienstleistungen Größe"] * SAMPLE_MINIMUM
+    taxes = upgraded.db.execute(
+        "SELECT activa.account_number, passiva.account_number FROM accounting_taxaccountassignment a "
+        "JOIN accounting_account activa ON activa.id = a.activa_account_id "
+        "JOIN accounting_account passiva ON passiva.id = a.passiva_account_id")
+    assert [tuple(row) for row in taxes] == [(1000, 2000)]
+
+
 # --------------------------------------------------------------------------------------------------------------
 # AC-5: snapshot
 # --------------------------------------------------------------------------------------------------------------

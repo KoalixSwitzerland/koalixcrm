@@ -101,7 +101,7 @@ def render_accounting_panel(self):
     ...
 ```
 
-The CR-5 fork-isolation test (`tests/unit/test_fork_isolation.py`) enforces
+The CR-5 fork-isolation test (`tests/test_fork_isolation.py`) enforces
 this: no top-level `import` from a forbidden app in any of the five public
 apps.
 
@@ -119,7 +119,7 @@ Rows are *hosts*, columns are *peers*. `R` = required peer (startup check),
 | contracts            | R   | R   | —   | O   | O   | —   | —   | —   |
 | djangoUserExtension  | R   | R   | —   | —   | —   | —   | O   | —   |
 | products             | R   | —   | —   | —   | —   | O   | —   | —   |
-| accounting           | R   | —   | —   | R   | —   | —   | —   | —   |
+| accounting           | R   | —   | R   | R   | R   | —   | —   | —   |
 | reporting            | R   | R   | R   | R   | —   | —   | —   | —   |
 | subscriptions        | R   | R   | R   | —   | —   | —   | —   | —   |
 
@@ -131,13 +131,25 @@ Rows are *hosts*, columns are *peers*. `R` = required peer (startup check),
   hides the product/tax selectors.
 - `contracts → djangoUserExtension`: PDF template resolution. When absent,
   PDF export is disabled (no template set to dispatch).
-- `products → accounting`: `ProductType.accounting_product_category` is a
-  nullable FK; when `accounting` is absent, the admin hides it and the
-  serializer omits the nested category block.
+- `products → accounting`: the accounting product category of a product and the
+  accounts of a tax rate are rows of `accounting`; `products` and `core` hold no
+  field for them.
 - `djangoUserExtension → reporting`: `UserExtension.create_work_report`
   integration; absent peer hides the admin action.
-- `core → accounting`: `Tax.account_activa` / `account_passiva` are nullable
-  FKs; `Tax.clean()` enforces not-null only when `accounting` is installed.
+
+## Accounting is chosen before the first migrate
+
+Decide before you create the database whether `koalixcrm.accounting` is in
+`INSTALLED_APPS`. The migrations of `core`, `products` and `subscriptions`
+depend on those of `accounting` only when the app is installed, so both
+kinds of installation get a consistent migration history. Adding the app to
+a database that was migrated without it, or removing it from one that was
+migrated with it, is not supported.
+
+`contracts` does not know `accounting`. The accounting app adds the booking
+actions to the admin of invoices and credit notes, and registers with
+`koalixcrm.contracts.booked` the answer to "is this document booked", on which
+`contracts` locks booked documents. Without the app, no document is booked.
 
 ## Component diagram
 
@@ -168,10 +180,11 @@ graph LR
     contracts_ -. optional .-> djuserext
     products   -. optional .-> accounting
     djuserext  -. optional .-> reporting
-    core       -. optional .-> accounting
 
     accounting    -- required --> core
     accounting    -- required --> djuserext
+    accounting    -- required --> contracts_
+    accounting    -- required --> products
     reporting     -- required --> core
     reporting     -- required --> contacts
     reporting     -- required --> contracts_
@@ -199,7 +212,7 @@ When removing a hard import from an optional peer:
 2. Wrap the call site in `if apps.is_installed('koalixcrm.<peer>'):` when the
    feature should silently degrade, or let the startup check enforce the
    presence of a hard peer.
-3. Confirm `tests/unit/test_fork_isolation.py` still passes — this is the
+3. Confirm `tests/test_fork_isolation.py` still passes — this is the
    invariant that catches regressions.
 4. If you add a new `optional_peers` entry, document the degraded behaviour
    in the table above.
@@ -230,7 +243,7 @@ Rules:
 
 ## See also
 
-- `tests/unit/test_fork_isolation.py` — enforces no top-level imports of
+- `tests/test_fork_isolation.py` — enforces no top-level imports of
   `accounting`, `reporting`, `subscriptions` from the five public apps.
 - `change_requests/CR_001_WFS_INTEGRATION.md` — the CR that established the
   fork-public surface (CR-5, CR-7).

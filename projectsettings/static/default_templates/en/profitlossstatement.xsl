@@ -1,227 +1,129 @@
-<xsl:stylesheet
-     xmlns:xsl="http://www.w3.org/1999/XSL/Transform" version="1.0"
+<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="1.0"
+     xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
      xmlns:fo="http://www.w3.org/1999/XSL/Format">
-<xsl:decimal-format name="european" decimal-separator="," grouping-separator="."/>
-<xsl:template match ="koalixaccountingprofitlossstatement">
-  <fo:root xmlns:fo="http://www.w3.org/1999/XSL/Format">
-    <!-- defines page layout -->
+<xsl:decimal-format name="english" decimal-separator="." grouping-separator=","/>
+<xsl:variable name="money" select="&quot;#,##0.00&quot;"/>
+
+<xsl:attribute-set name="cell">
+  <xsl:attribute name="border">0.5pt solid black</xsl:attribute>
+  <xsl:attribute name="padding">2.5pt</xsl:attribute>
+</xsl:attribute-set>
+
+<xsl:template match="koalixaccountingprofitlossstatement">
+  <fo:root font-family="BitstreamVeraSans" font-size="9pt">
     <fo:layout-master-set>
-      <fo:simple-page-master master-name="simple"
-                    page-height="29.7cm"
-                    page-width="21cm"
-                    margin-top="1.5cm"
-                    margin-bottom="0.5cm"
-                    margin-left="1.5cm"
-                    margin-right="1.5cm">
-        <fo:region-body margin-top="10.5cm" margin-bottom="1.5cm"/>
-        <fo:region-before extent="10.5cm"/>
+      <fo:simple-page-master master-name="simple" page-height="29.7cm" page-width="21cm"
+                    margin-top="1.5cm" margin-bottom="0.5cm" margin-left="1.5cm" margin-right="1.5cm">
+        <fo:region-body margin-top="4.5cm" margin-bottom="1.5cm"/>
+        <fo:region-before extent="4.5cm"/>
         <fo:region-after extent="1.5cm"/>
       </fo:simple-page-master>
     </fo:layout-master-set>
     <fo:page-sequence master-reference="simple">
-      <fo:static-content flow-name="xsl-region-before" >
-        <fo:table table-layout="fixed" width="100%">
-          <fo:table-column column-width="18.0cm"/>
-          <fo:table-body font-size="9pt"
-                         font-family="BitstreamVeraSans">
-          <fo:table-row height="2cm" border-bottom-color="black" border-bottom-style="solid" border-bottom-width="0.5pt">
-            <fo:table-cell padding-bottom="3pt" >
-              <fo:block text-align="left" >
-                <fo:external-graphic src="logo.png" content-width="6.0cm">
-                  <xsl:attribute name="src">
-                     <xsl:value-of select="headerpicture"/>
-                  </xsl:attribute>
-                </fo:external-graphic>
-              </fo:block>
-            </fo:table-cell>
-          </fo:table-row>
-          </fo:table-body>
-        </fo:table>
-        <fo:block font-size="13pt"
-              font-family="BitstreamVeraSans"
-              color="black"
-              text-align="left"
-              font-weight="bold">
-        Profit Loss Statement of <xsl:value-of select="organisationname"/>
-       </fo:block>
+      <fo:static-content flow-name="xsl-region-before">
+        <fo:block border-bottom="0.5pt solid black" padding-bottom="3pt">
+          <xsl:if test="string(headerpicture)">
+            <fo:external-graphic src="{headerpicture}" content-width="6.0cm"/>
+          </xsl:if>
+        </fo:block>
+        <fo:block font-size="13pt" font-weight="bold" space-before="0.5cm">
+          <xsl:text>Profit and loss statement</xsl:text>
+          <xsl:if test="string(organisationname)"> of <xsl:value-of select="organisationname"/></xsl:if>
+        </fo:block>
+        <xsl:if test="string(periodEnd)">
+          <fo:block font-size="10pt" space-before="0.1cm">
+            <xsl:value-of select="periodTitle"/>
+            <xsl:text>, </xsl:text>
+            <xsl:call-template name="date"><xsl:with-param name="iso" select="periodBegin"/></xsl:call-template>
+            <xsl:text> – </xsl:text>
+            <xsl:call-template name="date"><xsl:with-param name="iso" select="periodEnd"/></xsl:call-template>
+          </fo:block>
+        </xsl:if>
       </fo:static-content>
-    <fo:static-content flow-name="xsl-region-after" >
-       <fo:block font-size="8pt"
-              font-family="BitstreamVeraSans"
-              text-align="left">&#8201; </fo:block>
-       <fo:table table-layout="fixed" width="100%">
-          <fo:table-column column-width="15.0cm"/>
-          <fo:table-column column-width="3.0cm"/>
-        <fo:table-body>
-          <fo:table-row border-top-color="black" border-top-style="solid" border-top-width="0.5pt">
-            <fo:table-cell number-columns-spanned="2">
-            <fo:block font-size="5pt"
-              font-family="BitstreamVeraSans"
-              text-align="left"
-              font-weight="bold"
-              >&#8201; </fo:block>
-            </fo:table-cell>
-          </fo:table-row>
-         <fo:table-row>
-           <fo:table-cell>
-            <fo:block font-size="8pt"
-              font-family="BitstreamVeraSans"
-              font-weight="bold"
-              text-align="end">Page <fo:page-number/>/<fo:page-number-citation ref-id="last-page"/></fo:block>
-           </fo:table-cell>
-         </fo:table-row>
-        </fo:table-body>
-       </fo:table> 
-    </fo:static-content>
+      <fo:static-content flow-name="xsl-region-after">
+        <fo:block font-size="8pt" border-top="0.5pt solid black" padding-top="5pt" text-align="end">
+          <xsl:text>Page </xsl:text><fo:page-number/>/<fo:page-number-citation ref-id="last-page"/>
+        </fo:block>
+      </fo:static-content>
       <fo:flow flow-name="xsl-region-body">
-
-       <fo:block font-size="9pt"
-              font-family="BitstreamVeraSans"
-              text-align="left"
-              line-height="13pt" >Profit</fo:block>
-       <fo:table table-layout="fixed" width="100%">
-          <fo:table-column column-width="3cm"/>
-          <fo:table-column column-width="11cm"/>
-          <fo:table-column column-width="3cm"/>
-     <fo:table-header font-size="9pt" line-height="9pt" font-weight="bold" font-family="BitstreamVeraSans">
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="start" >
-                      Account Number
-                   </fo:block>
-                </fo:table-cell>
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="start" >
-                      Account
-                   </fo:block>
-                </fo:table-cell>
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="end" >
-                      Amount
-                   </fo:block>
-                </fo:table-cell>
-             </fo:table-header>
-              <xsl:choose>
-                  <xsl:when test="Account[accountType='E'][string(.)='']">-</xsl:when> 
-                  <xsl:otherwise>
-          <fo:table-body font-size="9pt"
-                         font-family="BitstreamVeraSans">
-         <xsl:for-each select="Account[@accountType='E']">
-          <xsl:sort select="AccountNumber" data-type="number"/>
-             <fo:table-row keep-together="always">
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="start" >
-                      <xsl:value-of select="AccountNumber"/>
-                   </fo:block>
-                </fo:table-cell>
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="start" >
-                      <xsl:value-of select="accountName"/>
-                   </fo:block>
-                </fo:table-cell>
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="end" >
-                      <xsl:value-of select="format-number(currentValue,'#.##0,00', 'european')"/> CHF
-                   </fo:block>
-                </fo:table-cell>
-             </fo:table-row>
-            </xsl:for-each>
-          </fo:table-body>
-              </xsl:otherwise>
+        <xsl:call-template name="accounts">
+          <xsl:with-param name="title">Earnings</xsl:with-param>
+          <xsl:with-param name="type">E</xsl:with-param>
+          <xsl:with-param name="total" select="sum(Account[@accountType='E']/currentValue)"/>
+        </xsl:call-template>
+        <xsl:call-template name="accounts">
+          <xsl:with-param name="title">Spendings</xsl:with-param>
+          <xsl:with-param name="type">S</xsl:with-param>
+          <xsl:with-param name="total" select="sum(Account[@accountType='S']/currentValue)"/>
+        </xsl:call-template>
+        <fo:block font-size="11pt" font-weight="bold" space-before="0.7cm" text-align-last="justify"
+                  border-top="0.5pt solid black" border-bottom="1.5pt double black" padding="3pt">
+          <xsl:choose>
+            <xsl:when test="TotalProfitLoss &lt; 0">Loss CHF</xsl:when>
+            <xsl:otherwise>Profit CHF</xsl:otherwise>
           </xsl:choose>
-       </fo:table>
-       <fo:block font-size="9pt"
-              font-family="BitstreamVeraSans"
-              text-align="left"
-              line-height="13pt"
-              padding-top="0.7cm">Loss</fo:block>
-       <fo:table table-layout="fixed" width="100%">
-          <fo:table-column column-width="3cm"/>
-          <fo:table-column column-width="11cm"/>
-          <fo:table-column column-width="3cm"/>
-       <fo:table-header font-size="9pt" line-height="9pt" font-weight="bold" font-family="BitstreamVeraSans">
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="start" font-size="9pt" line-height="9pt" font-weight="bold" font-family="BitstreamVeraSans" >
-                      Accountnumber
-                   </fo:block>
-                </fo:table-cell>
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="start" >
-                      Account
-                   </fo:block>
-                </fo:table-cell>
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="end" >
-                      Amount
-                   </fo:block>
-                </fo:table-cell>
-             </fo:table-header>
-              <xsl:choose>
-                  <xsl:when test="Account[accountType='S'][string(.)='']">-</xsl:when> 
-                  <xsl:otherwise>
-          <fo:table-body font-size="9pt"
-                         font-family="BitstreamVeraSans">
-         <xsl:for-each select="Account[@accountType='S']">
-          <xsl:sort select="AccountNumber" data-type="number"/>
-             <fo:table-row keep-together="always">
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="start" >
-                      <xsl:value-of select="AccountNumber"/>
-                   </fo:block>
-                </fo:table-cell>
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="start" >
-                      <xsl:value-of select="accountName"/>
-                   </fo:block>
-                </fo:table-cell>
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="end" >
-                      <xsl:value-of select="format-number(currentValue,'#.##0,00', 'european')"/> CHF
-                   </fo:block>
-                </fo:table-cell>
-             </fo:table-row>
-            </xsl:for-each>
-          </fo:table-body>
-              </xsl:otherwise>
-          </xsl:choose>
-       </fo:table>
-       <fo:block font-size="9pt"
-              font-family="BitstreamVeraSans"
-              text-align="left"
-              line-height="13pt"
-              padding-top="0.7cm">Profit/Loss</fo:block>
-       <fo:table table-layout="fixed" width="100%">
-          <fo:table-column column-width="3cm"/>
-          <fo:table-column column-width="11cm"/>
-          <fo:table-column column-width="3cm"/>
-          <fo:table-body font-size="9pt"
-                         font-family="BitstreamVeraSans">
-             <fo:table-row keep-together="always">
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="start" >
-                      <xsl:choose>
-                        <xsl:when test="TotalProfitLoss &gt; 0">
-                          Profit</xsl:when>
-                        <xsl:otherwise>
-                          Loss
-                        </xsl:otherwise>
-                      </xsl:choose>
-                   </fo:block>
-                </fo:table-cell>
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="start" >
-                   </fo:block>
-                </fo:table-cell>
-                <fo:table-cell border-color="black" border-style="solid" border-width="0.5pt" padding="2.5pt">
-                   <fo:block  text-align="end" >
-                      <xsl:value-of select="format-number(TotalProfitLoss,'#.##0,00', 'european')"/> CHF
-                   </fo:block>
-                </fo:table-cell>
-             </fo:table-row>
-          </fo:table-body>
-       </fo:table>
-          <fo:block id="last-page"> </fo:block>
-    </fo:flow>
-  </fo:page-sequence>
+          <fo:leader leader-pattern="space"/>
+          <xsl:value-of select="format-number(TotalProfitLoss, $money, 'english')"/>
+        </fo:block>
+        <fo:block id="last-page"/>
+      </fo:flow>
+    </fo:page-sequence>
   </fo:root>
+</xsl:template>
+
+<!-- One table of accounts with its total. -->
+<xsl:template name="accounts">
+  <xsl:param name="title"/>
+  <xsl:param name="type"/>
+  <xsl:param name="total"/>
+  <fo:block font-size="11pt" font-weight="bold" space-before="0.7cm" space-after="0.2cm" keep-with-next="always">
+    <xsl:value-of select="$title"/>
+  </fo:block>
+  <fo:table table-layout="fixed" width="18cm">
+    <fo:table-column column-width="3cm"/>
+    <fo:table-column column-width="11cm"/>
+    <fo:table-column column-width="4cm"/>
+    <fo:table-header font-weight="bold">
+      <fo:table-row>
+        <fo:table-cell xsl:use-attribute-sets="cell"><fo:block>Account</fo:block></fo:table-cell>
+        <fo:table-cell xsl:use-attribute-sets="cell"><fo:block>Name</fo:block></fo:table-cell>
+        <fo:table-cell xsl:use-attribute-sets="cell"><fo:block text-align="end">Amount CHF</fo:block></fo:table-cell>
+      </fo:table-row>
+    </fo:table-header>
+    <fo:table-body>
+      <xsl:for-each select="Account[@accountType=$type]">
+        <xsl:sort select="AccountNumber" data-type="number"/>
+        <xsl:call-template name="row">
+          <xsl:with-param name="number" select="AccountNumber"/>
+          <xsl:with-param name="name" select="accountName"/>
+          <xsl:with-param name="amount" select="currentValue"/>
+        </xsl:call-template>
+      </xsl:for-each>
+      <xsl:call-template name="row">
+        <xsl:with-param name="name" select="concat('Total ', $title)"/>
+        <xsl:with-param name="amount" select="$total"/>
+        <xsl:with-param name="weight">bold</xsl:with-param>
+      </xsl:call-template>
+    </fo:table-body>
+  </fo:table>
+</xsl:template>
+
+<xsl:template name="row">
+  <xsl:param name="number"/>
+  <xsl:param name="name"/>
+  <xsl:param name="amount"/>
+  <xsl:param name="weight">normal</xsl:param>
+  <fo:table-row keep-together.within-page="always" font-weight="{$weight}">
+    <fo:table-cell xsl:use-attribute-sets="cell"><fo:block><xsl:value-of select="$number"/></fo:block></fo:table-cell>
+    <fo:table-cell xsl:use-attribute-sets="cell"><fo:block><xsl:value-of select="$name"/></fo:block></fo:table-cell>
+    <fo:table-cell xsl:use-attribute-sets="cell">
+      <fo:block text-align="end"><xsl:value-of select="format-number($amount, $money, 'english')"/></fo:block>
+    </fo:table-cell>
+  </fo:table-row>
+</xsl:template>
+<xsl:template name="date">
+  <xsl:param name="iso"/>
+  <xsl:value-of select="concat(substring($iso, 9, 2), '.', substring($iso, 6, 2), '.', substring($iso, 1, 4))"/>
 </xsl:template>
 </xsl:stylesheet>

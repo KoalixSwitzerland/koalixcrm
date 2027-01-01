@@ -3,12 +3,15 @@
 import factory
 
 from koalixcrm.accounting.models import Account
+from koalixcrm.core.tests.factories.workspace_factory import DefaultWorkspaceFactory
 
 
 class StandardAccountFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = Account
-        django_get_or_create = ('account_number',)
+        django_get_or_create = ('account_number', 'workspace')
+
+    workspace = factory.SubFactory(DefaultWorkspaceFactory)
 
     account_number = 1000
     title = "Cash"
@@ -23,7 +26,9 @@ class StandardAccountFactory(factory.django.DjangoModelFactory):
 class OpenReliabilitiesAccountFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = Account
-        django_get_or_create = ('account_number',)
+        django_get_or_create = ('account_number', 'workspace')
+
+    workspace = factory.SubFactory(DefaultWorkspaceFactory)
 
     account_number = 2000
     title = "Open Reliabilities"
@@ -38,7 +43,9 @@ class OpenReliabilitiesAccountFactory(factory.django.DjangoModelFactory):
 class OpenInterestAccountFactory(factory.django.DjangoModelFactory):
     class Meta:
         model = Account
-        django_get_or_create = ('account_number',)
+        django_get_or_create = ('account_number', 'workspace')
+
+    workspace = factory.SubFactory(DefaultWorkspaceFactory)
 
     account_number = 1100
     title = "Open Interest"

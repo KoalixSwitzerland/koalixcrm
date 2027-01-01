@@ -32,4 +32,4 @@ class StandardProductTypeFactory(factory.django.DjangoModelFactory):
     date_of_creation = make_date_utc(datetime.datetime(2018, 6, 15, 00))
     last_modification = make_date_utc(datetime.datetime(2018, 6, 15, 00))
     last_modified_by = factory.SubFactory(StaffUserFactory)
-    tax_class = factory.SubFactory(StandardTaxFactory)
+    tax_class = factory.SubFactory(StandardTaxFactory, workspace=factory.SelfAttribute('..workspace'))
