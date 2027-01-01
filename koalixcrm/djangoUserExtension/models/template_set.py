@@ -79,7 +79,7 @@ class TemplateSet(WorkspaceScopedModel):
                 raise TemplateMissingInTemplateSet("The TemplateSet does not contain a template for " +
                                                    required_template_set)
         except KeyError:
-            raise IncorrectUseOfAPI("")
+            raise IncorrectUseOfAPI("No template for " + required_template_set)
 
 
 class OptionTemplateSet(WorkspaceScopedModelAdmin, admin.ModelAdmin):

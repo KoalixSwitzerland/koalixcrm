@@ -90,7 +90,7 @@ class AccountingPeriod(models.Model):
         Raises:
           AccountingPeriodNotFound when there is no valid accounting Period"""
         for accounting_period in AccountingPeriod.objects.all():
-            if accounting_period.begin < date.today() and accounting_period.end > date.today():
+            if accounting_period.begin <= date.today() <= accounting_period.end:
                 return accounting_period
         raise AccountingPeriodNotFound("The accounting period was not found")
 

@@ -16,6 +16,7 @@ from koalixcrm.reporting.serializers.resource_serializer import (
     OptionResourceJSONSerializer,
 )
 from koalixcrm.reporting.serializers.task_serializer import OptionTaskJSONSerializer
+from koalixcrm.shared.serializer_relations import apply_update
 
 
 class EstimationJSONSerializer(serializers.ModelSerializer):
@@ -74,36 +75,8 @@ class EstimationJSONSerializer(serializers.ModelSerializer):
         return estimation
 
     def update(self, estimation: Estimation, validated_data: dict[str, Any]) -> Estimation:
-        estimation.amount = validated_data['amount']
-        estimation.date_from = validated_data['date_from']
-        estimation.date_until = validated_data['date_until']
-        task = validated_data.pop('task')
-        if task:
-            if task.get('id', estimation.task):
-                estimation.task = Task.objects.get(id=task.get('id', None))
-            else:
-                estimation.task = estimation.task_id
-        else:
-            estimation.task = None
-        # Deserialize resource
-        resource = validated_data.pop('resource')
-        if resource:
-            if resource.get('id', estimation.resource):
-                estimation.resource = Resource.objects.get(id=resource.get('id', None))
-            else:
-                estimation.resource = estimation.resource_id
-        else:
-            estimation.resource = None
-        # Deserialize status
-        status = validated_data.pop('status')
-        if status:
-            if status.get('id', estimation.status):
-                estimation.status = EstimationStatus.objects.get(id=status.get('id', None))
-            else:
-                estimation.status = estimation.status_id
-        else:
-            estimation.status = None
-
-        estimation.save()
-
-        return estimation
+        return apply_update(estimation, validated_data, {
+            'task': Task,
+            'resource': Resource,
+            'status': EstimationStatus,
+        })

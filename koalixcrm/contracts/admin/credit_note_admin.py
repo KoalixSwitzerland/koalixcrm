@@ -9,6 +9,7 @@ from django.utils.translation import gettext as _
 from koalixcrm.contracts.admin.commercial_document_admin import OptionCommercialDocument
 from koalixcrm.contracts.models.credit_note import CreditNote
 from koalixcrm.core.admin.action_permissions import requires
+from koalixcrm.core.exceptions import BookingNotPossible
 
 if TYPE_CHECKING:
     from django.db.models import QuerySet
@@ -29,26 +30,13 @@ class OptionCreditNote(OptionCommercialDocument):
 
     @requires('accounting.add_booking')
     def register_credit_note_in_accounting(self, request: HttpRequest, queryset: QuerySet[CreditNote]) -> None:
-        from koalixcrm.core.exceptions import (
-            IncompleteInvoice,
-            OpenInterestAccountMissing,
-        )
-
-        try:
-            for obj in queryset:
-                obj.register_credit_note_in_accounting(request)
-            self.message_user(request, _("Successfully registered Credit Note in the Accounting"))
-            return
-        except OpenInterestAccountMissing as e:
-            self.message_user(
-                request, "Did not register Credit Note in Accounting: " + e.__str__(), level=messages.ERROR
-            )
-            return
-        except IncompleteInvoice as e:
-            self.message_user(
-                request, "Did not register Credit Note in Accounting: " + e.__str__(), level=messages.ERROR
-            )
-            return
+        for credit_note in queryset:
+            try:
+                credit_note.register_credit_note_in_accounting(request)
+            except BookingNotPossible as error:
+                self.message_user(
+                    request, f"Did not register Credit Note {credit_note.pk} in Accounting: {error}",
+                    level=messages.ERROR)
 
     register_credit_note_in_accounting.short_description = _("Register Credit Note in Accounting")
 

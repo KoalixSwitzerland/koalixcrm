@@ -17,6 +17,7 @@ from koalixcrm.reporting.serializers.resource_manager_serializer import (
 from koalixcrm.reporting.serializers.resource_type_serializer import (
     OptionResourceTypeJSONSerializer,
 )
+from koalixcrm.shared.serializer_relations import apply_update
 
 
 class OptionHumanResourceJSONSerializer(serializers.ModelSerializer):
@@ -75,32 +76,8 @@ class HumanResourceJSONSerializer(serializers.ModelSerializer):
         return resource
 
     def update(self, resource: HumanResource, validated_data: dict[str, Any]) -> HumanResource:
-        # Deserialize resource_type
-        resource_type = validated_data.pop('resource_type')
-        if resource_type:
-            if resource_type.get('id', None):
-                resource.resource_type = ResourceType.objects.get(id=resource_type.get('id', None))
-            else:
-                resource.resource_type = resource.resource_type_id
-        else:
-            resource.resource_type = None
-        # Deserialize resource_manager
-        resource_manager = validated_data.pop('resource_manager')
-        if resource_manager:
-            if resource_manager.get('id', None):
-                resource.resource_manager = ResourceManager.objects.get(id=resource_manager.get('id', None))
-            else:
-                resource.resource_manager = resource.resource_manager_id
-        else:
-            resource.resource_manager = None
-        # Deserialize user
-        user = validated_data.pop('user')
-        if user:
-            if user.get('id', None):
-                resource.user = UserExtension.objects.get(id=user.get('id', None))
-            else:
-                resource.user = resource.user_id
-        else:
-            resource.user = None
-        resource.save()
-        return resource
+        return apply_update(resource, validated_data, {
+            'resource_type': ResourceType,
+            'resource_manager': ResourceManager,
+            'user': UserExtension,
+        })

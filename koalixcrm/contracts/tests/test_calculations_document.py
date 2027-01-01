@@ -3,13 +3,12 @@ import datetime
 import pytest
 from django.test import TestCase
 
-from koalixcrm.contracts.models.calculations import Calculations
-from koalixcrm.global_support_functions import make_date_utc
 from koalixcrm.contacts.tests.factories.customer_factory import StandardCustomerFactory
 from koalixcrm.contacts.tests.factories.customer_group_factory import (
     AdvancedCustomerGroupFactory,
     StandardCustomerGroupFactory,
 )
+from koalixcrm.contracts.models.calculations import Calculations
 from koalixcrm.contracts.tests.factories.commercial_document_position_factory import (
     StandardCommercialDocumentPositionFactory,
 )
@@ -21,6 +20,7 @@ from koalixcrm.core.tests.factories.currency_transform_factory import (
 from koalixcrm.core.tests.factories.tax_factory import StandardTaxFactory
 from koalixcrm.core.tests.factories.unit_factory import SmallUnitFactory, StandardUnitFactory
 from koalixcrm.core.tests.factories.unit_transform_factory import StandardUnitTransformFactory
+from koalixcrm.global_support_functions import make_date_utc
 from koalixcrm.products.tests.factories.customer_group_transform_factory import (
     StandardCustomerGroupTransformFactory,
 )
@@ -307,7 +307,7 @@ class DocumentCalculationsTest(TestCase):
             document=quotation_5,
             pricing_date=date_now)
         self.assertEqual(
-            quotation_5.last_calculated_price.__str__(), "30")
+            quotation_5.last_calculated_price.__str__(), "31")
         self.assertEqual(
             quotation_5.last_calculated_tax.__str__(), "3")
 
@@ -331,7 +331,7 @@ class DocumentCalculationsTest(TestCase):
             document=quotation_6,
             pricing_date=date_now)
         self.assertEqual(
-            quotation_6.last_calculated_price.__str__(), "23.10")
+            quotation_6.last_calculated_price.__str__(), "23.15")
         self.assertEqual(
             quotation_6.last_calculated_tax.__str__(), "2.30")
 
@@ -358,7 +358,7 @@ class DocumentCalculationsTest(TestCase):
         self.assertEqual(
             quotation_7.last_calculated_price.__str__(), "20.80")
         self.assertEqual(
-            quotation_7.last_calculated_tax.__str__(), "2.05")
+            quotation_7.last_calculated_tax.__str__(), "2.10")
 
     @pytest.mark.back_end_tests
     def test_calculate_document_with_customer_group_transform(self):

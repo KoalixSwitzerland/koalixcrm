@@ -13,6 +13,7 @@ from koalixcrm.reporting.serializers.resource_manager_serializer import (
 from koalixcrm.reporting.serializers.resource_type_serializer import (
     OptionResourceTypeJSONSerializer,
 )
+from koalixcrm.shared.serializer_relations import apply_update, require_ids
 
 
 class OptionResourceJSONSerializer(serializers.ModelSerializer):
@@ -33,44 +34,17 @@ class ResourceJSONSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Resource
-        fields = ('resource_type',
+        fields = ('id',
+                  'resource_type',
                   'resource_manager')
 
-    def create(self, validated_data: dict[str, Any]) -> None:
+    def create(self, validated_data: dict[str, Any]) -> Resource:
         resource = Resource()
         if 'workspace' in validated_data:
             resource.workspace = validated_data.pop('workspace')
-        # Deserialize resource_type
-        resource_type = validated_data.pop('resource_type')
-        if resource_type:
-            if resource_type.get('id', None):
-                resource.resource_type = ResourceType.objects.get(id=resource_type.get('id', None))
-            else:
-                resource.resource_type = None
-        # Deserialize resource_manager
-        resource_manager = validated_data.pop('resource_manager')
-        if resource_manager:
-            if resource_manager.get('id', None):
-                resource.resource_manager = ResourceManager.objects.get(id=resource_manager.get('id', None))
-            else:
-                resource.resource_manager = None
+        require_ids(validated_data, ('resource_type', 'resource_manager'))
+        return self.update(resource, validated_data)
 
-    def update(self, resource: Resource, validated_data: dict[str, Any]) -> None:
-        # Deserialize resource_type
-        resource_type = validated_data.pop('resource_type')
-        if resource_type:
-            if resource_type.get('id', resource.resource_type):
-                resource.resource_type = ResourceType.objects.get(id=resource_type.get('id', None))
-            else:
-                resource.resource_type = resource.resource_type_id
-        else:
-            resource.resource_type = None
-        # Deserialize resource_manager
-        resource_manager = validated_data.pop('resource_manager')
-        if resource_manager:
-            if resource_manager.get('id', resource.resource_manager):
-                resource.resource_manager = ResourceManager.objects.get(id=resource.get('id', None))
-            else:
-                resource.resource_manager = resource.resource_manager_id
-        else:
-            resource.resource_manager = None
+    def update(self, resource: Resource, validated_data: dict[str, Any]) -> Resource:
+        return apply_update(resource, validated_data, {
+            'resource_type': ResourceType, 'resource_manager': ResourceManager})

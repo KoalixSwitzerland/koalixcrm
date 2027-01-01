@@ -339,6 +339,26 @@ v2.0.0 keeps the data of every workspace apart. Do these things after the upgrad
 - **New records belong to the active workspace.** This also holds for superusers. Switch the workspace on the
   admin dashboard before you add records.
 
+### Changed calculations and actions
+
+- **Amounts are rounded half up** to the rounding step of the currency; 1.14 cut the rest off. With a step of
+  0.05, 23.125 is now 23.15 instead of 23.10. A document can therefore show a total that differs by one step when
+  its prices are calculated again.
+- **Booking into the accounting** covers invoices without tax and payments. An invoice with tax and a credit note
+  are refused with a message; book them by hand. Every position needs a product with an accounting product
+  category. If the positions use several profit accounts, their sum must equal the total of the invoice.
+- **A credit note made from an invoice has no document template.** Choose one in the field "Referred Template" of
+  the credit note before you print it.
+- **A payment is registered for one invoice at a time**, into an account other than the open interest account.
+- **Invoices and payment reminders need a billing cycle** on the party. Without one, the admin says so.
+- **"Create project"** on a document that already has a project leaves the project and its tasks as they are and
+  adds a task for every position that has none. A project that an earlier version made from a document without
+  positions is not recognised.
+- **Work records over REST:** `start_time` and `stop_time` are date-times, for example `2026-01-31T08:00:00Z`.
+  Send either both of them or `worked_hours`. To change from one to the other, also send `null` for what you no
+  longer use, for example `"worked_hours": null` together with `start_time` and `stop_time`. Records of a closed
+  reporting period cannot be created, changed or deleted.
+
 ### What the roles may do
 
 "Edit" means create, change and delete unless the text says otherwise. "Read" means view only. A dash means no

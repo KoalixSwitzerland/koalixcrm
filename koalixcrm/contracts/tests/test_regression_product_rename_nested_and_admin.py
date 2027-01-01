@@ -248,7 +248,7 @@ class TestCommercialDocumentAdminSaveRegression:
         document.refresh_from_db()
         assert document.description == "Changed through the admin"
         # 5 x 155.00 less 10 % = 697.50; 8.1 % tax = 56.4975, rounded to 0.05
-        _assert_calculated(document, "697.50", "56.45")
+        _assert_calculated(document, "697.50", "56.50")
 
     def test_change_takes_price_from_product(self, admin_user, client, product):
         document = StandardQuotationFactory.create()

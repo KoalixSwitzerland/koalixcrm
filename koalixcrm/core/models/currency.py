@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import models
 from django.utils.translation import gettext as _
@@ -33,15 +33,16 @@ class Currency(models.Model):
             return self.rounding
 
     def round(self, value: Decimal) -> Decimal:
-        """Rounds the input value to the rounding resolution which is defined in the variable "rounding"
+        """Rounds the input value to the rounding resolution which is defined in the variable "rounding",
+        half a step away from zero
 
         Args: Decimal value value
 
         Returns: Decimal value
 
         Raises: should not return exceptions"""
-        rounded_value = int(value / self.get_rounding()) * self.get_rounding()
-        return rounded_value
+        step = self.get_rounding()
+        return (value / step).quantize(Decimal('1'), rounding=ROUND_HALF_UP) * step
 
     def __str__(self) -> str:
         return self.short_name

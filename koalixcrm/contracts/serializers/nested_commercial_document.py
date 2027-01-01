@@ -43,6 +43,7 @@ from koalixcrm.contracts.models.invoice import Invoice
 from koalixcrm.contracts.models.payment_reminder import PaymentReminder
 from koalixcrm.contracts.models.purchase_order import PurchaseOrder
 from koalixcrm.contracts.models.quotation import Quotation
+from koalixcrm.contracts.models.sales_order import SalesOrder
 from koalixcrm.core.serializers.currency_serializer import CurrencyJSONSerializer
 from koalixcrm.core.serializers.tax_serializer import OptionTaxJSONSerializer
 from koalixcrm.core.serializers.unit_serializer import OptionUnitJSONSerializer
@@ -325,6 +326,11 @@ class QuotationNestedSerializer(_BaseCommercialDocumentNestedSerializer):
             "valid_until",
             "status",
         )
+
+
+class SalesOrderNestedSerializer(_BaseCommercialDocumentNestedSerializer):
+    class Meta(_BaseCommercialDocumentNestedSerializer.Meta):
+        model = SalesOrder
 
 
 class DespatchAdviceNestedSerializer(_BaseCommercialDocumentNestedSerializer):

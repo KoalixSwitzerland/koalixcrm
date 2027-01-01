@@ -4,6 +4,8 @@
 through `services/production_order_workflow.py`."""
 from __future__ import annotations
 
+from typing import Any
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import status
 from rest_framework.decorators import action
@@ -29,7 +31,7 @@ class ProductionOrderViewSet(CompletedProcessProtectionMixin, WorkspaceScopedVie
     }
 
     @action(detail=True, methods=['post'])
-    def release(self, request, pk=None):
+    def release(self, request, pk=None, **kwargs: Any):
         production_order = self.get_object()
         try:
             production_order_workflow.release(production_order)
@@ -38,7 +40,7 @@ class ProductionOrderViewSet(CompletedProcessProtectionMixin, WorkspaceScopedVie
         return Response(self.get_serializer(production_order).data)
 
     @action(detail=True, methods=['post'])
-    def start(self, request, pk=None):
+    def start(self, request, pk=None, **kwargs: Any):
         production_order = self.get_object()
         try:
             production_order_workflow.start(production_order)
@@ -47,7 +49,7 @@ class ProductionOrderViewSet(CompletedProcessProtectionMixin, WorkspaceScopedVie
         return Response(self.get_serializer(production_order).data)
 
     @action(detail=True, methods=['post'], url_path='pick-components')
-    def pick_components(self, request, pk=None):
+    def pick_components(self, request, pk=None, **kwargs: Any):
         from koalixcrm.stock.models.location import Location
 
         production_order = self.get_object()
@@ -56,17 +58,20 @@ class ProductionOrderViewSet(CompletedProcessProtectionMixin, WorkspaceScopedVie
             return Response({"detail": "source_location is required."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             source_location = Location.objects.get(pk=source_location_id)
+        except (ValueError, TypeError):
+            return Response({"detail": "source_location must be an id."}, status=status.HTTP_400_BAD_REQUEST)
+        except Location.DoesNotExist:
+            return Response({"detail": "source_location not found."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
             production_order_workflow.pick_components(
                 production_order, source_location=source_location, created_by=request.user,
             )
-        except Location.DoesNotExist:
-            return Response({"detail": "source_location not found."}, status=status.HTTP_400_BAD_REQUEST)
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(production_order).data)
 
     @action(detail=True, methods=['post'])
-    def complete(self, request, pk=None):
+    def complete(self, request, pk=None, **kwargs: Any):
         from koalixcrm.products.models.product_variant import ProductVariant
         from koalixcrm.stock.models.batch import Batch
         from koalixcrm.stock.models.location import Location
@@ -89,6 +94,13 @@ class ProductionOrderViewSet(CompletedProcessProtectionMixin, WorkspaceScopedVie
                 SerialUnit.objects.get(pk=finished_serial_unit_id) if finished_serial_unit_id else None
             )
             finished_batch = Batch.objects.get(pk=finished_batch_id) if finished_batch_id else None
+        except (Location.DoesNotExist, ProductVariant.DoesNotExist,
+                SerialUnit.DoesNotExist, Batch.DoesNotExist) as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except (ValueError, TypeError):
+            return Response({"detail": "The referenced rows must be given as ids."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
             production_order_workflow.complete(
                 production_order,
                 destination_location=destination_location,
@@ -97,15 +109,12 @@ class ProductionOrderViewSet(CompletedProcessProtectionMixin, WorkspaceScopedVie
                 finished_batch=finished_batch,
                 created_by=request.user,
             )
-        except (Location.DoesNotExist, ProductVariant.DoesNotExist,
-                SerialUnit.DoesNotExist, Batch.DoesNotExist) as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(production_order).data)
 
     @action(detail=True, methods=['post'])
-    def cancel(self, request, pk=None):
+    def cancel(self, request, pk=None, **kwargs: Any):
         production_order = self.get_object()
         try:
             production_order_workflow.cancel(production_order)

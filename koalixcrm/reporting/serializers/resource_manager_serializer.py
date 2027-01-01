@@ -26,27 +26,20 @@ class ResourceManagerJSONSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ResourceManager
-        fields = ('user',)
+        fields = ('id',
+                  'user',)
 
-    def create(self, validated_data: dict[str, Any]) -> None:
+    def create(self, validated_data: dict[str, Any]) -> ResourceManager:
         resource_manager = ResourceManager()
         if 'workspace' in validated_data:
             resource_manager.workspace = validated_data.pop('workspace')
-        # Deserialize user
-        user = validated_data.pop('user')
-        if user:
-            if user.get('id', None):
-                resource_manager.user = UserExtension.objects.get(id=user.get('id', None))
-            else:
-                resource_manager.user = None
+        return self.update(resource_manager, validated_data)
 
-    def update(self, resource_manager: ResourceManager, validated_data: dict[str, Any]) -> None:
-        # Deserialize user
-        user = validated_data.pop('user')
-        if user:
-            if user.get('id', resource_manager.resource_manager):
-                resource_manager.user = UserExtension.objects.get(id=user.get('id', None))
-            else:
-                resource_manager.user = resource_manager.user_id
-        else:
-            resource_manager.user = None
+    def update(self, resource_manager: ResourceManager, validated_data: dict[str, Any]) -> ResourceManager:
+        user = validated_data.get('user')
+        if user and user.get('id'):
+            resource_manager.user = UserExtension.objects.get(id=user['id'])
+        if resource_manager.user_id is None:
+            raise serializers.ValidationError({'user': ['The id of a user extension is required.']})
+        resource_manager.save()
+        return resource_manager

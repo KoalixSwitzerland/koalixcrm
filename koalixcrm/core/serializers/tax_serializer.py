@@ -38,7 +38,7 @@ class TaxJSONSerializer(serializers.ModelSerializer):
         return tax
 
     def update(self, instance: Tax, validated_data: dict[str, Any]) -> Tax:
-        instance.tax_rate = validated_data['tax_rate']
-        instance.name = validated_data['name']
+        instance.tax_rate = validated_data.get('tax_rate', instance.tax_rate)
+        instance.name = validated_data.get('name', instance.name)
         instance.save()
         return instance

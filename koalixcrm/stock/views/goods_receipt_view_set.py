@@ -5,6 +5,9 @@ endpoint. All transitions route through
 `services/goods_receipt_workflow.py`."""
 from __future__ import annotations
 
+from typing import Any
+
+from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import status
 from rest_framework.decorators import action
@@ -38,7 +41,7 @@ class GoodsReceiptViewSet(CompletedProcessProtectionMixin, WorkspaceScopedViewSe
         return values
 
     @action(detail=True, methods=['post'])
-    def start(self, request, pk=None):
+    def start(self, request, pk=None, **kwargs: Any):
         goods_receipt = self.get_object()
         try:
             goods_receipt_workflow.start(goods_receipt)
@@ -47,7 +50,7 @@ class GoodsReceiptViewSet(CompletedProcessProtectionMixin, WorkspaceScopedViewSe
         return Response(self.get_serializer(goods_receipt).data)
 
     @action(detail=True, methods=['post'])
-    def complete(self, request, pk=None):
+    def complete(self, request, pk=None, **kwargs: Any):
         goods_receipt = self.get_object()
         try:
             goods_receipt_workflow.complete(goods_receipt, created_by=request.user)
@@ -56,7 +59,7 @@ class GoodsReceiptViewSet(CompletedProcessProtectionMixin, WorkspaceScopedViewSe
         return Response(self.get_serializer(goods_receipt).data)
 
     @action(detail=True, methods=['post'])
-    def cancel(self, request, pk=None):
+    def cancel(self, request, pk=None, **kwargs: Any):
         goods_receipt = self.get_object()
         try:
             goods_receipt_workflow.cancel(goods_receipt)
@@ -65,7 +68,7 @@ class GoodsReceiptViewSet(CompletedProcessProtectionMixin, WorkspaceScopedViewSe
         return Response(self.get_serializer(goods_receipt).data)
 
     @action(detail=False, methods=['post'])
-    def ingest(self, request):
+    def ingest(self, request, **kwargs: Any):
         """ADR-0017 §Ingestion: `POST .../goods-receipts/ingest/` accepts a
         structured JSON delivery-note payload and creates a DRAFT
         GoodsReceipt with its lines in one call."""
@@ -103,6 +106,8 @@ class GoodsReceiptViewSet(CompletedProcessProtectionMixin, WorkspaceScopedViewSe
                 notes=data.get('notes'),
                 created_by=request.user,
             )
+        except ObjectDoesNotExist as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         except DjangoValidationError as exc:
             return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
         return Response(

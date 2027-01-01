@@ -10,6 +10,7 @@ from koalixcrm.contracts.models.commercial_document_position import (
 )
 from koalixcrm.core.const.party import ASSIGNMENT_PURPOSE_CHOICES
 from koalixcrm.core.const.purpose import *
+from koalixcrm.core.exceptions import BillingCycleMissing
 from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
 from koalixcrm.djangoUserExtension.models import (
     TextParagraphInDocumentTemplate,
@@ -28,6 +29,7 @@ class TextParagraphInCommercialDocument(WorkspaceScopedModel):
         commercial_document: CommercialDocument,
     ) -> None:
         self.commercial_document = commercial_document
+        self.workspace = commercial_document.workspace
         self.purpose = default_paragraph.purpose
         self.text_paragraph = default_paragraph.text_paragraph
         self.save()
@@ -114,6 +116,12 @@ class CommercialDocument(WorkspaceScopedModel):
             return True
         else:
             return False
+
+    def required_billing_cycle(self) -> models.Model:
+        cycle = self.party.default_billing_cycle if self.party else None
+        if cycle is None:
+            raise BillingCycleMissing(_("The party has no billing cycle"))
+        return cycle
 
     def create_commercial_document(self, calling_model: models.Model) -> None:
         self.staff = calling_model.staff
