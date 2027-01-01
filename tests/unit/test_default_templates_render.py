@@ -66,13 +66,13 @@ COMMERCIAL = {
 ACCOUNTING = {
     "balancesheet": (
         "accounting_balancesheet.xml",
-        ["Muster AG", "1000", "Kasse", "1.234,50", "Bankguthaben", "5.000,00",
-         "Kreditoren", "2.500,00", "3.734,50"],
+        ["Muster AG", "Jahr 2025", "31.12.2025", "1000", "Kasse", "1,234.50", "Bankguthaben", "5,000.00",
+         "Kreditoren", "2,500.00", "3,734.50", "6,234.50"],
     ),
     "profitlossstatement": (
         "accounting_profitlossstatement.xml",
-        ["Muster AG", "3000", "Dienstleistungsertrag", "9.000,00",
-         "Materialaufwand", "1.500,00", "7.500,00"],
+        ["Muster AG", "Jahr 2025", "01.01.2025 – 31.12.2025", "3000", "Dienstleistungsertrag", "9,000.00",
+         "Materialaufwand", "1,500.00", "7,500.00"],
     ),
 }
 
@@ -221,7 +221,11 @@ def test_accounting_template_renders_the_report(template):
     fixture, expected_values = ACCOUNTING[template.stem]
     result = _transform(template, _load(FIXTURES / fixture))
     _assert_fo_document(result, template)
+    # FOP refuses a table body that holds rows and cells side by side.
+    assert all(row.tag == f"{{{FO}}}table-row" for body in result.getroot().iter(f"{{{FO}}}table-body") for row in body)
     text = _text_of(result)
+    if template.parent.name == "de":
+        text = text.replace("’", ",")
     for expected in expected_values:
         assert expected in text, f"{template}: {expected!r} missing"
 
@@ -238,10 +242,11 @@ def test_report_template_renders_the_report(template):
         assert expected in text, f"{template}: {expected!r} missing"
 
 
-def test_templates_of_the_app_static_directory_equal_the_installed_ones():
-    """`collectstatic` copies koalixcrm/core/static over projectsettings/static
+@pytest.mark.parametrize("app", ["core", "accounting"])
+def test_templates_of_the_app_static_directory_equal_the_installed_ones(app):
+    """`collectstatic` copies the static files of the apps over projectsettings/static
     (STATIC_ROOT, where the install command reads from): the copies must not drift."""
-    app_root = REPO / "koalixcrm" / "core" / "static" / "default_templates"
+    app_root = REPO / "koalixcrm" / app / "static" / "default_templates"
     copies = sorted(app_root.glob("*/*.xsl"))
     assert copies
     for copy_path in copies:

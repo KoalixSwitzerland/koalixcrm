@@ -3,6 +3,9 @@
 <koalixaccountingbalacesheet>
   <organisationname>Muster AG</organisationname>
   <headerpicture>logo.png</headerpicture>
+  <periodTitle>Jahr 2025</periodTitle>
+  <periodBegin>2025-01-01</periodBegin>
+  <periodEnd>2025-12-31</periodEnd>
   <Account accountType="A">
     <AccountNumber>1000</AccountNumber>
     <accountName>Kasse</accountName>
