@@ -25,6 +25,9 @@ _REFERENCES = (
     ('AccountingPeriod', 'template_profit_loss_statement__workspace', 'periods with a profit and loss template'),
 )
 
+#: The account types as the first versions stored them, and what they are called since.
+_OLD_ACCOUNT_TYPES = {'earnings': 'E', 'spendings': 'S', 'liabilities': 'L', 'assets': 'A'}
+
 
 class AmbiguousWorkspace(RuntimeError):
     """The books refer to more than one workspace, so they cannot get one."""
@@ -98,3 +101,15 @@ def keep_one_open_interest_account(apps: Any, schema_editor: Any) -> None:
         logger.warning(
             'Account %s (id %s) is no longer an open interest account: a workspace has one.',
             account.account_number, account.pk)
+
+
+def shorten_account_types(apps: Any, schema_editor: Any) -> None:
+    """Gives accounts that still carry a written-out type the letter the
+    accounting looks for. No earlier migration did, and SQLite does not enforce
+    the length of the column."""
+    accounts = apps.get_model('accounting', 'Account').objects.using(schema_editor.connection.alias)
+    for old, new in _OLD_ACCOUNT_TYPES.items():
+        accounts.filter(account_type=old).update(account_type=new)
+    for pk, number, kind in accounts.exclude(account_type__in=_OLD_ACCOUNT_TYPES.values()).order_by(
+            'pk').values_list('pk', 'account_number', 'account_type'):
+        logger.warning('Account %s (id %s) has the unknown type "%s"; choose one in the admin.', number, pk, kind)

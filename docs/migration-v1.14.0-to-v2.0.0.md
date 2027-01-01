@@ -411,6 +411,9 @@ your data:
   changes the books and lists the records per workspace.
 - **Open interest account.** A workspace has one. If several accounts carry the flag, the one with the smallest
   account number keeps it; the others are named in the log.
+- **Account types** that very old installations stored written out (`assets`, `earnings`, `spendings`,
+  `liabilities`) become `A`, `E`, `S` and `L`. Until then such an account cannot be chosen for a payment or a product
+  category. An account with any other unknown type is named in the log.
 - **Existing bookings** of an invoice are marked as the booking of the document (to the open interest account) or as
   a payment (from it). A booking with an invoice that touches no open interest account gets no mark and is named in
   the log.

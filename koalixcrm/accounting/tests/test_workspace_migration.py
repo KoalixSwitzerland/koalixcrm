@@ -6,9 +6,11 @@ import os
 import pathlib
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 from django.apps import apps
+from django.db import connection
 
 from koalixcrm.accounting import migration_data
 from koalixcrm.core.models.workspace import Workspace
@@ -33,6 +35,30 @@ def test_books_without_any_reference_go_to_the_default_workspace():
     target = migration_data.target_workspace_id(apps, 'default')
 
     assert Workspace.objects.get(pk=target).name == 'Default Workspace'
+
+
+@pytest.mark.skipif(connection.vendor != 'sqlite', reason='only SQLite keeps a value longer than the column')
+@pytest.mark.django_db
+def test_written_out_account_types_become_letters(caplog):
+    from koalixcrm.accounting.document_booking import payment_accounts
+    from koalixcrm.accounting.models import Account
+    from koalixcrm.accounting.tests.factories.account_factory import StandardAccountFactory
+
+    workspace = Workspace.objects.create(name='Old books')
+    stored = {1000: 'assets', 3000: 'earnings', 4000: 'spendings', 2000: 'liabilities', 1010: 'A', 9000: '?'}
+    for number, kind in stored.items():
+        account = StandardAccountFactory(workspace=workspace, account_number=number, is_open_interest_account=False)
+        with connection.cursor() as cursor:
+            cursor.execute('UPDATE accounting_account SET account_type = %s WHERE id = %s', [kind, account.pk])
+    assert [a.account_number for a in payment_accounts(workspace.pk)] == [1010]
+
+    migration_data.shorten_account_types(apps, SimpleNamespace(connection=connection))
+
+    assert dict(Account._base_manager.filter(workspace=workspace).values_list('account_number', 'account_type')) == {
+        1000: 'A', 3000: 'E', 4000: 'S', 2000: 'L', 1010: 'A', 9000: '?'}
+    assert {a.account_number for a in payment_accounts(workspace.pk)} == {1000, 1010}
+    assert [r.getMessage() for r in caplog.records if 'unknown type' in r.getMessage()] == [
+        f'Account 9000 (id {account.pk}) has the unknown type "?"; choose one in the admin.']
 
 
 # The migration itself runs in a process of its own, on a database file, as an
@@ -73,7 +99,7 @@ class _old_books:
         open_late = self.account(1200, open_interest=True)
         open_first = self.account(1100, open_interest=True)
         bank = self.account(1020)
-        revenue = self.account(3000, kind='E')
+        revenue = self.account(3000, kind='earnings')
         period = old.get_model('accounting', 'AccountingPeriod').objects.create(
             title='2018', begin=datetime.date(2018, 1, 1), end=datetime.date(2018, 12, 31))
         old.get_model('accounting', 'ProductCategory').objects.create(
@@ -130,6 +156,7 @@ assert set(Booking._base_manager.exclude(description='by hand').values_list('boo
 assert list(Account._base_manager.filter(is_open_interest_account=True).values_list(
     'account_number', flat=True)) == [1100]
 assert Account._base_manager.count() == 4
+assert set(Account._base_manager.filter(account_number=3000).values_list('account_type', flat=True)) == {'E'}
 print('migrated')
 """
 
