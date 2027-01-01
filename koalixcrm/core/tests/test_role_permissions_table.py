@@ -88,8 +88,9 @@ TABLE = [
     ('User profiles', 'V - - - - - - - -',
      'UserExtension UserAddressAssignment UserPhoneAssignment UserEmailAssignment'),
     ('PDF jobs', 'L E E E E - E - E', 'PDFExportProcess'),
+    ('Tax rates', 'V L L L B L L L L', 'Tax'),
     ('Shared master data', 'L L L L L L L L L',
-     'Currency Tax Unit Classification ClassificationNode MovementReasonCode AgreementStatus AgreementType '
+     'Currency Unit Classification ClassificationNode MovementReasonCode AgreementStatus AgreementType '
      'EstimationStatus ProjectLinkType ProjectStatus ReportingPeriodStatus ResourceType TaskLinkType TaskStatus'),
     ('Roles in a workspace', 'L - - - - - - - -', 'RoleInWorkspace'),
     ('Superusers only', '- - - - - - - - -', 'Workspace OidcTenant ServiceAccountGrant WorkspaceSwitchEvent'),

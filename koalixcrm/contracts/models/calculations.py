@@ -107,7 +107,9 @@ class Calculations:
         1. `position.product_type.get_tax_rate()` if a product type is linked.
         2. `position.position_tax_rate` as position-local fallback.
         3. Zero otherwise."""
+        position.calculated_tax_class = None
         if position.product_type_id is not None:
+            position.calculated_tax_class = position.product_type.tax_class
             tax_rate = position.product_type.get_tax_rate()
         elif position.position_tax_rate is not None:
             tax_rate = position.position_tax_rate

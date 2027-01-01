@@ -25,7 +25,7 @@ class StandardTaxAccountAssignmentFactory(factory.django.DjangoModelFactory):
         model = TaxAccountAssignment
 
     workspace = factory.SubFactory(DefaultWorkspaceFactory)
-    tax = factory.SubFactory(StandardTaxFactory)
+    tax = factory.SubFactory(StandardTaxFactory, workspace=factory.SelfAttribute('..workspace'))
     passiva_account = factory.SubFactory(
         StandardAccountFactory, account_number=2200, title="Tax", account_type="L",
         workspace=factory.SelfAttribute('..workspace'))

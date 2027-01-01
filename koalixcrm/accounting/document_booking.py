@@ -36,11 +36,15 @@ from koalixcrm.contracts.models.credit_note import CreditNote
 from koalixcrm.contracts.models.invoice import Invoice
 from koalixcrm.core.exceptions import BookingNotPossible
 from koalixcrm.core.models.currency_transform import CurrencyTransform
+from koalixcrm.core.models.tax import Tax
 from koalixcrm.core.models.unit_transform import UnitTransform
 from koalixcrm.products.models.customer_group_transform import CustomerGroupTransform
 
 CENT = Decimal("0.01")
 HALF_CENT = CENT / 2
+
+#: What one booking of a document stands for: the account and the tax rate.
+Share = tuple[Account, Tax]
 
 
 def document_is_booked(document_id: int) -> bool:
@@ -52,6 +56,10 @@ def document_is_booked(document_id: int) -> bool:
 def has_booked_documents(workspace_id: int) -> bool:
     """Whether a document, a payment or a refund is booked in the workspace."""
     return Booking._base_manager.filter(workspace=workspace_id).exclude(entry_kind="").exists()
+
+
+def tax_is_booked(tax: Tax) -> bool:
+    return Booking._base_manager.filter(tax=tax.pk).exists()
 
 
 def payment_accounts(workspace_id: int) -> Any:
@@ -137,51 +145,52 @@ def _book_money(document: Any, amount: Decimal, account: Account, user: Any, ent
     if entry_kind == Booking.REFUND:
         accounts = accounts[::-1]
     period = _period(document.workspace_id, timezone.localdate() if settings.USE_TZ else datetime.date.today())
-    _write(document, user, period, timezone.now(), [(*accounts, amount)], entry_kind, **reference)
+    _write(document, user, period, timezone.now(), [(*accounts, amount, None)], entry_kind, **reference)
 
 
 def _write(document: Any, user: Any, period: AccountingPeriod, booked_at: datetime.datetime,
-           entries: list[tuple[Account, Account, Decimal]], entry_kind: str, **reference: Any) -> None:
-    for from_account, to_account, amount in entries:
+           entries: list[tuple[Account, Account, Decimal, Tax | None]], entry_kind: str, **reference: Any) -> None:
+    for from_account, to_account, amount, tax in entries:
         Booking.objects.create(
-            from_account=from_account, to_account=to_account, amount=amount, entry_kind=entry_kind,
+            from_account=from_account, to_account=to_account, amount=amount, tax=tax, entry_kind=entry_kind,
             workspace_id=document.workspace_id, booking_date=booked_at, accounting_period=period,
             staff=user, last_modified_by=user, **reference)
 
 
 def _book_document(document: Any, user: Any, day: datetime.date, booked_at: datetime.datetime,
                    reverse: bool, **reference: Any) -> None:
-    """Moves the net amount per profit account and the tax per tax account to the
-    open interest account, for a credit note back from it."""
+    """Moves the net amount per profit account and tax rate, and the tax per tax
+    rate, to the open interest account, for a credit note back from it."""
     if document_is_booked(document.pk):
         raise BookingNotPossible(_("The document is already registered."))
     period = _period(document.workspace_id, day)
     if document.last_calculated_price is None or document.last_calculated_price < CENT:
         raise BookingNotPossible(_("The document has no price of at least 0.01. Recalculate it."))
     positions = list(CommercialDocumentPosition._base_manager.filter(commercial_document=document.pk)
-                     .select_related("product_type__tax_class").order_by("position_number", "pk"))
+                     .select_related("product_type").order_by("position_number", "pk"))
     categories = _categories(document.workspace_id, positions)
     nets = _check_totals(document, positions)
     open_interest = _open_interest_account(document.workspace_id)
 
-    profit_accounts: dict[Account, Decimal] = {}
-    tax_rates: dict[Any, Decimal] = {}
-    for position, net in zip(positions, nets):
-        account = categories[position.product_type_id].profit_account
-        profit_accounts[account] = profit_accounts.get(account, Decimal(0)) + net
-        tax_class = position.product_type.tax_class
-        tax_rates[tax_class] = tax_rates.get(tax_class, Decimal(0)) + (position.last_calculated_tax or Decimal(0))
-    tax_accounts = _tax_accounts(document.workspace_id, tax_rates)
+    tax_rates = _tax_rates(document.workspace_id, positions, nets)
+    net_weights: dict[Share, Decimal] = {}
+    tax_weights: dict[Tax, Decimal] = {}
+    for position, net, tax in zip(positions, nets, tax_rates):
+        share = (categories[position.product_type_id].profit_account, tax)
+        net_weights[share] = net_weights.get(share, Decimal(0)) + net
+        tax_weights[tax] = tax_weights.get(tax, Decimal(0)) + (position.last_calculated_tax or Decimal(0))
+    tax_accounts = _tax_accounts(document.workspace_id, [tax for tax, amount in tax_weights.items() if amount])
 
-    shares = [*_split(document.last_calculated_price, profit_accounts).items(),
-              *_split(document.last_calculated_tax, tax_accounts).items()]
+    shares = [*_split(document.last_calculated_price, net_weights).items(),
+              *_split(document.last_calculated_tax,
+                      {(tax_accounts[tax], tax): amount for tax, amount in tax_weights.items() if amount}).items()]
     entries = []
-    for account, amount in shares:
+    for (account, tax), amount in shares:
         if not amount:
             continue
         # A negative share goes the other way round.
         accounts = (account, open_interest) if (amount > 0) != reverse else (open_interest, account)
-        entries.append((*accounts, abs(amount)))
+        entries.append((*accounts, abs(amount), tax))
     _write(document, user, period, booked_at, entries, Booking.DOCUMENT, **reference)
 
 
@@ -242,33 +251,61 @@ def _products_with_converted_prices(positions: list) -> set[int]:
             for pk in model._base_manager.filter(product_type__in=products).values_list("product_type", flat=True)}
 
 
-def _tax_accounts(workspace_id: int, tax_rates: dict[Any, Decimal]) -> dict[Account, Decimal]:
+def _tax_rates(workspace_id: int, positions: list, nets: list[Decimal]) -> list[Tax]:
+    """The tax rate each position was calculated with: the one it remembers, for
+    an older document the one of its product, else the only one of the workspace
+    that gives the stored tax. The product may have got another rate since."""
+    rows = Tax._base_manager.filter(workspace=workspace_id)
+    # Taken before they are read, so that no rate changes while it is booked.
+    rows.update(tax_rate=F("tax_rate"))
+    rates = {tax.pk: tax for tax in rows.order_by("pk")}
+    found, unclear = [], []
+    for position, net in zip(positions, nets):
+        fitting = [tax for tax in rates.values() if _gives_the_tax(tax, position, net)]
+        known = (rates.get(position.calculated_tax_class_id), rates.get(position.product_type.tax_class_id))
+        tax = next((tax for tax in known if tax in fitting), fitting[0] if len(fitting) == 1 else None)
+        if tax is None:
+            unclear.append(str(position.position_number))
+        found.append(tax)
+    if unclear:
+        raise BookingNotPossible(
+            _("The tax of these positions does not match the tax rate of their product, and no other tax rate of "
+              "the workspace or more than one does: %(numbers)s. Give the product the tax rate the document was "
+              "calculated with.") % {"numbers": ", ".join(unclear)})
+    return found
+
+
+def _gives_the_tax(tax: Tax, position: Any, net: Decimal) -> bool:
+    """Up to a cent: the tax was calculated from the exact or from the stored unit price."""
+    stored = position.last_calculated_tax or Decimal(0)
+    return any(abs(amount * tax.tax_rate / 100 - stored) <= CENT
+               for amount in (net, Calculations.position_net(position)))
+
+
+def _tax_accounts(workspace_id: int, taxes: list[Tax]) -> dict[Tax, Account]:
     assignments = {a.tax_id: a.passiva_account for a in TaxAccountAssignment._base_manager.filter(
-        workspace=workspace_id, tax__in=[tax.pk for tax in tax_rates],
+        workspace=workspace_id, tax__in=[tax.pk for tax in taxes],
         passiva_account__workspace=workspace_id).select_related("passiva_account")}
-    accounts: dict[Account, Decimal] = {}
-    for tax, amount in tax_rates.items():
-        if not amount:
-            continue
+    for tax in taxes:
         if tax.pk not in assignments:
             raise BookingNotPossible(_("The tax rate %(tax)s has no passiva account. Set it in the accounting.")
                                      % {"tax": tax})
-        account = assignments[tax.pk]
-        accounts[account] = accounts.get(account, Decimal(0)) + amount
-    return accounts
+    return {tax: assignments[tax.pk] for tax in taxes}
 
 
-def _split(total: Decimal | None, weights: dict[Account, Decimal]) -> dict[Account, Decimal]:
+def _split(total: Decimal | None, weights: dict[Share, Decimal]) -> dict[Share, Decimal]:
     """Shares ``total`` in proportion to the weights, to 0.01. The largest share
-    takes the difference, of equal ones that of the smallest account number."""
+    takes the difference, of equal ones that of the smallest account number, then
+    that of the older tax rate."""
     whole = sum(weights.values())
     if not total and not any(weights.values()):
         return {}
     if not whole:
         raise BookingNotPossible(_("The amounts of the positions add up to zero, so they cannot be shared "
                                    "between the accounts."))
-    shares = {account: (total * weight / whole).quantize(CENT, rounding=ROUND_HALF_UP)
-              for account, weight in weights.items()}
-    largest = min(shares, key=lambda account: (-abs(shares[account]), account.account_number, account.pk))
+    shares = {share: (total * weight / whole).quantize(CENT, rounding=ROUND_HALF_UP)
+              for share, weight in weights.items()}
+    largest = min(shares, key=lambda share: (
+        -abs(shares[share]), share[0].account_number, share[0].pk, share[1].pk))
     shares[largest] += total - sum(shares.values())
     return shares

@@ -2,7 +2,7 @@
 """Permissions of the core models per role."""
 from __future__ import annotations
 
-from koalixcrm.shared.policy_table import NO, L, PolicyTable, V, own, row
+from koalixcrm.shared.policy_table import NO, B, L, PolicyTable, V, own, row
 
 #: Level E: a user sees the PDF jobs that he or she started.
 E = own(L)
@@ -15,8 +15,11 @@ TABLE = PolicyTable(
     # PDF jobs
     row('PDFExportProcess',
         L  , E  , E  , E  , E  , NO , E  , NO , E),
+    # Tax rates
+    row('Tax',
+        V  , L  , L  , L  , B  , L  , L  , L  , L),
     # Shared master data
-    row('Currency Tax Unit',
+    row('Currency Unit',
         L  , L  , L  , L  , L  , L  , L  , L  , L),
     # Roles in a workspace
     row('RoleInWorkspace',

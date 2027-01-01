@@ -51,6 +51,15 @@ class Booking(WorkspaceScopedModel):
     entry_kind = models.CharField(
         max_length=10, choices=ENTRY_KINDS, blank=True, default="", editable=False, verbose_name=_("Entry kind")
     )
+    tax = models.ForeignKey(
+        "core.Tax",
+        on_delete=models.PROTECT,
+        verbose_name=_("Tax rate"),
+        related_name="+",
+        null=True,
+        blank=True,
+        editable=False,
+    )
     booking_date = models.DateTimeField(verbose_name=_("Booking at"))
     accounting_period = models.ForeignKey(
         "AccountingPeriod", on_delete=models.PROTECT, verbose_name=_("AccountingPeriod")
@@ -108,7 +117,8 @@ class Booking(WorkspaceScopedModel):
 
 
 class OptionBooking(WorkspaceScopedModelAdmin, admin.ModelAdmin):
-    list_display = ("from_account", "to_account", "amount", "booking_date_only", "staff")
+    list_display = ("from_account", "to_account", "amount", "tax", "booking_date_only", "staff")
+    list_select_related = ("from_account", "to_account", "tax", "staff")
     fieldsets = (
         (
             _("Basic"),
@@ -123,13 +133,14 @@ class OptionBooking(WorkspaceScopedModelAdmin, admin.ModelAdmin):
                     "booking_reference",
                     "credit_note_reference",
                     "entry_kind",
+                    "tax",
                     "accounting_period",
                 )
             },
         ),
     )
     # Only the booking of a document, a payment or a refund sets the reference.
-    readonly_fields = ("booking_reference", "credit_note_reference", "entry_kind")
+    readonly_fields = ("booking_reference", "credit_note_reference", "entry_kind", "tax")
     save_as = True
 
     def has_change_permission(self, request: HttpRequest, obj: Booking | None = None) -> bool:
@@ -176,11 +187,12 @@ class InlineBookings(admin.TabularInline):
                     "booking_reference",
                     "credit_note_reference",
                     "entry_kind",
+                    "tax",
                 )
             },
         ),
     )
-    readonly_fields = ("credit_note_reference", "entry_kind")
+    readonly_fields = ("credit_note_reference", "entry_kind", "tax")
     allow_add = False
 
     def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:

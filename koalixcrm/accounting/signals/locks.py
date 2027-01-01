@@ -9,9 +9,10 @@ from django.db.models.signals import pre_delete, pre_save
 from django.dispatch import receiver
 from django.utils.translation import gettext as _
 
-from koalixcrm.accounting.document_booking import has_booked_documents
+from koalixcrm.accounting.document_booking import has_booked_documents, tax_is_booked
 from koalixcrm.accounting.models import AccountingSettings, Booking
 from koalixcrm.core.exceptions import RecordLocked
+from koalixcrm.core.models.tax import Tax
 
 
 @receiver(pre_save, sender=Booking)
@@ -42,3 +43,22 @@ def lock_booking_currency(
     if (signal is pre_delete or not unchanged) and has_booked_documents(stored[0]):
         raise RecordLocked(_("The booking currency cannot be changed once a document, a payment or a refund "
                              "is booked."))
+
+
+@receiver(pre_save, sender=Tax)
+def lock_booked_tax_rates(sender: type, instance: Tax, raw: bool = False, **kwargs: Any) -> None:
+    """A new rate is a new row. Deleting is refused by the bookings themselves."""
+    if raw or instance.pk is None:
+        return
+    rows = Tax._base_manager.filter(pk=instance.pk)
+    # Written first, so that no booking comes between the question and the change.
+    rows.update(tax_rate=F("tax_rate"))
+    stored = rows.first()
+    if stored is None:
+        return
+    changed = any(
+        field.to_python(getattr(instance, field.attname)) != getattr(stored, field.attname)
+        for field in Tax._meta.concrete_fields)
+    if changed and tax_is_booked(stored):
+        raise RecordLocked(_("The tax rate %(tax)s is booked and no longer changes. Create a new tax rate.")
+                           % {"tax": stored})

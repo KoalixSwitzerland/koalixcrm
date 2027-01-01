@@ -19,7 +19,7 @@ def workspace():
 
 @pytest.mark.parametrize('payload', [{'name': 'new'}, {'tax_rate': '3.5'}, {}])
 def test_patch_tax(admin_user, workspace, payload):
-    tax = StandardTaxFactory()
+    tax = StandardTaxFactory(workspace=workspace)
     before = (str(tax.name), Decimal(tax.tax_rate))
 
     response = api_client(admin_user).patch(route_for('Tax').url(workspace, tax.pk), payload, format='json')

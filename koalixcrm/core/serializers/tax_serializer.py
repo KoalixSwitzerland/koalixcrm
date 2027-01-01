@@ -31,7 +31,7 @@ class TaxJSONSerializer(serializers.ModelSerializer):
                   'name')
 
     def create(self, validated_data: dict[str, Any]) -> Tax:
-        tax = Tax()
+        tax = Tax(workspace=validated_data['workspace'])
         tax.tax_rate = validated_data['tax_rate']
         tax.name = validated_data['name']
         tax.save()

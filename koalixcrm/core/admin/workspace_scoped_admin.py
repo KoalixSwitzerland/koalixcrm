@@ -223,34 +223,6 @@ class WorkspaceScopedModelAdmin(_ScopedChoices):
         super().save_model(request, obj, form, change)
 
 
-class WorkspaceRowsInline:
-    """For an inline on data shared by all workspaces: it lists and creates only
-    rows of the active workspace, and is read-only together with its parent."""
-
-    def get_queryset(self, request: HttpRequest) -> QuerySet[Any]:
-        active = getattr(request, 'active_workspace', None)
-        qs = super().get_queryset(request)
-        return qs.none() if active is None else qs.filter(workspace=active)
-
-    def get_formset(self, request: HttpRequest, obj: Any = None, **kwargs: Any) -> type:
-        formset = super().get_formset(request, obj, **kwargs)
-        return _bound_formset(formset, getattr(request, 'active_workspace', None), request.user.is_superuser)
-
-    def _writable(self, request: HttpRequest, obj: Any) -> bool:
-        parent = self.admin_site._registry[self.parent_model]
-        return (getattr(request, 'active_workspace', None) is not None
-                and parent.has_change_permission(request, obj))
-
-    def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:
-        return self._writable(request, obj) and super().has_add_permission(request, obj)
-
-    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
-        return self._writable(request, obj) and super().has_change_permission(request, obj)
-
-    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
-        return self._writable(request, obj) and super().has_delete_permission(request, obj)
-
-
 class RelationScopedModelAdmin(_ScopedChoices):
     """For models that reach their workspace through a relation. Without an
     active workspace nothing is shown."""

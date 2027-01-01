@@ -18,6 +18,7 @@ from koalixcrm.contracts.models.commercial_document import CommercialDocument
 from koalixcrm.contracts.models.commercial_document_position import CommercialDocumentPosition, Position
 from koalixcrm.core.exceptions import RecordLocked
 from koalixcrm.core.models.currency import Currency
+from koalixcrm.core.models.tax import Tax
 from koalixcrm.shared.tests.tenant_objects import api_client
 
 pytestmark = [pytest.mark.back_end_tests, pytest.mark.django_db]
@@ -362,3 +363,53 @@ def test_manual_bookings_do_not_fix_the_currency_and_the_first_setting_is_possib
     row = books.tenant.create(AccountingSettings, booking_currency=books.currency)
     row.booking_currency = _other_currency()
     row.save()
+
+
+@pytest.fixture
+def tax(books):
+    return books.tax('8.10', 2200)
+
+
+def _book_with(books, tax, user):
+    invoice = books.invoice([(books.product(books.category(3100), tax), '1', '100')])
+    document_booking.book_invoice(invoice, user)
+
+
+@pytest.mark.parametrize('change', [{'tax_rate': '8.20'}, {'name': 'other'}])
+def test_a_tax_rate_changes_until_it_is_booked(books, admin_user, api, tax, change):
+    books.invoice([(books.product(books.category(3100), tax), '1', '100')])
+    url = _rest(books, 'core', f'taxes/{tax.pk}')
+    assert api.patch(url, {'tax_rate': '8.00', 'name': 'first'}, format='json').status_code == 200
+    _book_with(books, tax, admin_user)
+
+    refused = api.patch(url, change, format='json')
+    same = api.patch(url, {'tax_rate': '8.0', 'name': 'first'}, format='json')
+    deleted = api.delete(url)
+
+    assert (refused.status_code, same.status_code, deleted.status_code) == (409, 200, 409), refused.content
+    stored = Tax._base_manager.get(pk=tax.pk)
+    assert (stored.tax_rate, stored.name) == (Decimal('8.00'), 'first')
+    for name, value in change.items():
+        setattr(stored, name, value)
+    with pytest.raises(RecordLocked):
+        stored.save()
+
+
+def test_the_admin_shows_a_booked_tax_rate_for_reading(books, admin_user, client, tax):
+    page = reverse('admin:core_tax_change', args=[tax.pk])
+    assert set(client.get(page).context['adminform'].form.fields) >= {'tax_rate', 'name'}
+    _book_with(books, tax, admin_user)
+
+    assert not {'tax_rate', 'name'} & set(client.get(page).context['adminform'].form.fields)
+    client.post(reverse('admin:core_tax_delete', args=[tax.pk]), {'post': 'yes'})
+    assert Tax._base_manager.filter(pk=tax.pk).exists()
+
+
+def test_another_tax_rate_of_the_workspace_stays_open(books, admin_user, tax):
+    other = books.tax('2.60', 2210)
+    _book_with(books, tax, admin_user)
+
+    other.tax_rate = Decimal('2.70')
+    other.save()
+
+    assert Tax._base_manager.get(pk=other.pk).tax_rate == Decimal('2.70')

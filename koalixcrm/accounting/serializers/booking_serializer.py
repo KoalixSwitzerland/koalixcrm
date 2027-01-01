@@ -15,6 +15,7 @@ from koalixcrm.accounting.serializers.account_serializer import (
 from koalixcrm.accounting.serializers.accounting_period_serializer import (
     OptionAccountingPeriodJSONSerializer,
 )
+from koalixcrm.core.serializers.tax_serializer import OptionTaxJSONSerializer
 from koalixcrm.shared.serializer_relations import apply_update, require_ids
 
 
@@ -36,6 +37,7 @@ class BookingJSONSerializer(serializers.ModelSerializer):
     booking_reference = serializers.PrimaryKeyRelatedField(read_only=True)
     credit_note_reference = serializers.PrimaryKeyRelatedField(read_only=True)
     entry_kind = serializers.CharField(read_only=True)
+    tax = OptionTaxJSONSerializer(read_only=True)
     accounting_period = OptionAccountingPeriodJSONSerializer(allow_null=False)
     staff = UserJSONSerializer(required=False, allow_null=True)
 
@@ -52,6 +54,7 @@ class BookingJSONSerializer(serializers.ModelSerializer):
             "booking_reference",
             "credit_note_reference",
             "entry_kind",
+            "tax",
             "accounting_period",
         )
         depth = 1

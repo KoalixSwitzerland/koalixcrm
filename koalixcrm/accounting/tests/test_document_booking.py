@@ -10,7 +10,13 @@ import pytest
 from django.urls import reverse
 
 from koalixcrm.accounting import document_booking
-from koalixcrm.accounting.models import AccountingPeriod, AccountingSettings, Booking, ProductCategoryAssignment
+from koalixcrm.accounting.models import (
+    AccountingPeriod,
+    AccountingSettings,
+    Booking,
+    ProductCategoryAssignment,
+    TaxAccountAssignment,
+)
 from koalixcrm.accounting.tests.bookkeeping import Books, act, client_for, entries, messages_of
 from koalixcrm.contracts.booked import is_booked
 from koalixcrm.contracts.models.commercial_document import CommercialDocument
@@ -20,6 +26,8 @@ from koalixcrm.core.exceptions import BookingNotPossible
 from koalixcrm.core.models.access import Role
 from koalixcrm.core.models.currency import Currency
 from koalixcrm.core.models.currency_transform import CurrencyTransform
+from koalixcrm.core.models.tax import Tax
+from koalixcrm.products.models.product import Product
 from koalixcrm.shared.tests.tenant_objects import role_user
 
 pytestmark = [pytest.mark.back_end_tests, pytest.mark.django_db]
@@ -57,8 +65,11 @@ def test_an_invoice_is_shared_between_profit_and_tax_accounts(books, admin_user)
     taxes = {2200: D('0.52'), 2210: D('8.10') + D('0.01')}
     price, tax = invoice.last_calculated_price, invoice.last_calculated_tax
     assert price % D('0.05') == 0 and tax % D('0.05') == 0
-    booked = {source: amount for source, to, amount in entries() if to == books.open_interest.account_number}
-    assert len(booked) == 4
+    assert len(entries()) == 5
+    booked = {}
+    for source, to, amount in entries():
+        assert to == books.open_interest.account_number
+        booked[source] = booked.get(source, 0) + amount
     assert booked[3000] + booked[3200] == price
     assert booked[2200] + booked[2210] == tax
     assert abs(booked[3200] - price * nets[3200] / sum(nets.values())) <= D('0.01')
@@ -69,6 +80,93 @@ def test_an_invoice_is_shared_between_profit_and_tax_accounts(books, admin_user)
     assert booking.booking_date == invoice.date_of_creation
     assert booking.staff == booking.last_modified_by == admin_user
     assert is_booked(invoice)
+
+
+def _by_tax(reverse=False):
+    """Per booking of a document: the profit or tax account, the tax rate and the amount."""
+    return sorted(((b.to_account if reverse else b.from_account).account_number, b.tax.tax_rate, b.amount)
+                  for b in Booking._base_manager.filter(entry_kind='document'))
+
+
+@pytest.mark.parametrize('kind', ['invoice', 'credit_note'])
+def test_each_tax_rate_has_its_own_bookings_on_the_same_accounts(books, admin_user, kind):
+    # Two rates, one profit account and one tax account.
+    category, low = books.category(3000), books.tax('2.60', 2200)
+    high = books.tax('8.10', None)
+    account = TaxAccountAssignment._base_manager.get(tax=low).passiva_account
+    books.tenant.create(TaxAccountAssignment, tax=high, passiva_account=account)
+    document = getattr(books, kind)([
+        (books.product(category, high), '1', '150'), (books.product(category, low), '1', '100'),
+        (books.product(category, high), '1', '50')])
+
+    getattr(document_booking, f'book_{kind}')(document, admin_user)
+
+    assert _by_tax(reverse=kind == 'credit_note') == [
+        (2200, D('2.60'), D('2.60')), (2200, D('8.10'), D('16.20')),
+        (3000, D('2.60'), D('100.00')), (3000, D('8.10'), D('200.00'))]
+
+
+def _unremembered(document):
+    """As documents calculated before the position kept its tax rate."""
+    CommercialDocumentPosition._base_manager.filter(commercial_document=document.pk).update(
+        calculated_tax_class=None)
+
+
+@pytest.mark.parametrize('remembered', [True, False])
+def test_a_document_keeps_its_tax_rate_when_the_product_gets_a_new_one(books, admin_user, remembered):
+    old, new = books.tax('7.60', 2200), books.tax('8.10', 2210)
+    product = books.product(books.category(3000), old)
+    invoice = books.invoice([(product, '1', '200')])
+    Product._base_manager.filter(pk=product.pk).update(tax_class=new)
+    if not remembered:
+        _unremembered(invoice)
+
+    document_booking.book_invoice(invoice, admin_user)
+
+    assert _by_tax() == [(2200, D('7.60'), D('15.20')), (3000, D('7.60'), D('200.00'))]
+
+
+def test_tax_that_no_rate_of_the_workspace_gives_is_refused(books, admin_user):
+    old, new = books.tax('7.60', 2200), books.tax('8.10', 2210)
+    product = books.product(books.category(3000), old)
+    invoice = books.invoice([(product, '1', '200')])
+    Product._base_manager.filter(pk=product.pk).update(tax_class=new)
+    _unremembered(invoice)
+    Tax._base_manager.filter(pk=old.pk).update(tax_rate=D('3.80'))
+    # A rate of another workspace does not help.
+    Books('Other').tax('7.60', 2200)
+
+    with pytest.raises(BookingNotPossible, match='or more than one does: 1'):
+        document_booking.book_invoice(invoice, admin_user)
+    assert not Booking._base_manager.exists()
+
+    again = books.tax('7.60', 2201)
+    document_booking.book_invoice(invoice, admin_user)
+    assert {booking.tax for booking in Booking._base_manager.all()} == {again}
+
+
+def test_of_two_equal_rates_the_one_of_the_product_is_taken(books, admin_user):
+    taxes = [books.tax('7.60', number) for number in (2200, 2210)]
+    product = books.product(books.category(3000), taxes[1])
+    invoice = books.invoice([(product, '1', '200')])
+    _unremembered(invoice)
+    Product._base_manager.filter(pk=product.pk).update(tax_class=books.tax('8.10', 2220))
+    with pytest.raises(BookingNotPossible, match='more than one'):
+        document_booking.book_invoice(invoice, admin_user)
+
+    Product._base_manager.filter(pk=product.pk).update(tax_class=taxes[1])
+    document_booking.book_invoice(invoice, admin_user)
+
+    assert {booking.tax for booking in Booking._base_manager.all()} == {taxes[1]}
+
+
+def test_a_payment_and_a_refund_have_no_tax_rate(books, admin_user):
+    invoice, note = books.invoice(), books.credit_note()
+    document_booking.register_payment(invoice, D('5'), books.bank, admin_user)
+    document_booking.book_credit_note(note, admin_user)
+    document_booking.register_refund(note, D('5'), books.bank, admin_user)
+
+    assert set(Booking._base_manager.exclude(entry_kind='document').values_list('tax', flat=True)) == {None}
 
 
 def test_the_bookings_always_add_up_to_the_totals_of_the_document(books, admin_user):
@@ -157,13 +255,14 @@ def test_tax_that_no_position_explains_is_refused(books, admin_user):
 
 def test_shares_add_up_and_the_largest_takes_the_difference(books):
     accounts = [books.account(number, 'E') for number in (3003, 3001, 3002)]
-    third = {account: D(1) for account in accounts}
+    tax = books.tax('0.00', None)
+    third = {(account, tax): D(1) for account in accounts}
     shares = document_booking._split(D('100.00'), third)
-    assert [shares[a] for a in accounts] == [D('33.33'), D('33.34'), D('33.33')]
+    assert [shares[a, tax] for a in accounts] == [D('33.33'), D('33.34'), D('33.33')]
     chance = random.Random(7)
     for _round in range(500):
         total = D(chance.randint(-99999, 99999)) / 100
-        weights = {a: D(chance.randint(-9999, 99999)) / 1000 for a in accounts}
+        weights = {(a, tax): D(chance.randint(-9999, 99999)) / 1000 for a in accounts}
         if sum(weights.values()):
             assert sum(document_booking._split(total, weights).values()) == total
 

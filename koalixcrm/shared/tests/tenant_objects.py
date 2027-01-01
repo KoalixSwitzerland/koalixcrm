@@ -844,9 +844,14 @@ def _product_category_assignment(t: Tenant) -> Any:
     return t.create(ProductCategoryAssignment, product_type=t['Product'], category=t['ProductCategory'])
 
 
+@_builder('Tax')
+def _tax(t: Tenant) -> Any:
+    return StandardTaxFactory(workspace=t.workspace, name=f'{t.tag} tax')
+
+
 @_builder('TaxAccountAssignment')
 def _tax_account_assignment(t: Tenant) -> Any:
-    return t.create(TaxAccountAssignment, tax=StandardTaxFactory(), activa_account=t['Account'])
+    return t.create(TaxAccountAssignment, tax=t['Tax'], activa_account=t['Account'])
 
 
 @_builder('AccountingSettings')
@@ -924,7 +929,7 @@ def workspace_routes(detail: bool | None = None) -> list[Route]:
 #: Models a view set may serve unscoped: shared master data (ADR-0004,
 #: ADR-0011) and the shared status and type tables of reporting.
 GLOBAL_MODELS = frozenset({
-    'Classification', 'ClassificationNode', 'Currency', 'MovementReasonCode', 'Tax', 'Unit',
+    'Classification', 'ClassificationNode', 'Currency', 'MovementReasonCode', 'Unit',
     'AgreementStatus', 'AgreementType', 'EstimationStatus', 'ProjectLinkType', 'ProjectStatus',
     'ReportingPeriodStatus', 'ResourceType', 'TaskLinkType', 'TaskStatus',
 })

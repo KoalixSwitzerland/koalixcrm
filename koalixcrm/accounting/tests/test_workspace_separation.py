@@ -139,8 +139,8 @@ def test_a_tax_rate_needs_no_account_assignment():
 
 
 def test_the_accounting_maintains_the_tax_accounts_of_its_workspace_only(first, second):
-    tax = StandardTaxFactory()
-    theirs = second.create(TaxAccountAssignment, tax=tax, passiva_account=_account(second, 2200, 'L'))
+    tax = first['Tax']
+    theirs = second.create(TaxAccountAssignment, tax=second['Tax'], passiva_account=_account(second, 2200, 'L'))
     account = _account(first, 2200, 'L')
     client = _client(first, Role.ACCOUNTING)
     add = reverse('admin:accounting_taxaccountassignment_add')
@@ -148,20 +148,21 @@ def test_the_accounting_maintains_the_tax_accounts_of_its_workspace_only(first, 
     created = client.post(add, {'tax': tax.pk, 'passiva_account': account.pk})
     again = client.post(add, {'tax': tax.pk, 'passiva_account': account.pk})
     foreign = client.post(add, {'tax': tax.pk, 'passiva_account': theirs.passiva_account_id})
+    foreign_tax = client.post(add, {'tax': theirs.tax_id, 'passiva_account': account.pk})
     page = client.get(reverse('admin:core_tax_change', args=[tax.pk]))
 
     assert created.status_code == 302, _errors(created)
     assert 'already has its accounts' in _errors(again)
-    assert _errors(foreign)
+    assert _errors(foreign) and _errors(foreign_tax)
     assert TaxAccountAssignment._base_manager.get(workspace=first.workspace).passiva_account == account
     inline = page.context['inline_admin_formsets'][0]
     assert [form.instance.workspace_id for form in inline.formset.initial_forms] == [first.workspace.pk]
-    # Without the right to change the tax rate the page is for reading.
-    assert not inline.has_change_permission and not inline.has_add_permission
+    assert inline.has_change_permission
+    assert client.get(reverse('admin:core_tax_change', args=[theirs.tax_id])).status_code != 200
 
 
 def test_the_tax_page_binds_a_new_assignment_to_the_active_workspace(admin_user, first):
-    tax = StandardTaxFactory()
+    tax = first['Tax']
     account = _account(first, 2200, 'L')
     client = admin_client(admin_user)
     session = client.session

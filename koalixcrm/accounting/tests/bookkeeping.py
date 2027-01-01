@@ -55,7 +55,7 @@ class Books:
 
     def tax(self, rate: str, account_number: int | None):
         """A tax rate, with its passiva account unless ``account_number`` is None."""
-        tax = Tax.objects.create(name=f'VAT {rate} {self.workspace.pk}', tax_rate=Decimal(rate))
+        tax = self.tenant.create(Tax, name=f'VAT {rate}', tax_rate=Decimal(rate))
         if account_number is not None:
             self.tenant.create(TaxAccountAssignment, tax=tax, passiva_account=self.account(account_number, 'L'))
         return tax

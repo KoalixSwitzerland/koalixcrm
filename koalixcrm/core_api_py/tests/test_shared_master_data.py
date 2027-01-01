@@ -13,7 +13,6 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 
 from koalixcrm.core.tests.factories.currency_factory import StandardCurrencyFactory
-from koalixcrm.core.tests.factories.tax_factory import StandardTaxFactory
 from koalixcrm.core.tests.factories.unit_factory import StandardUnitFactory
 from koalixcrm.products.models.choices import AttributeDataType, AttributeScope
 from koalixcrm.products.tests.factories.attribute_definition_factory import StandardAttributeDefinitionFactory
@@ -42,7 +41,6 @@ def _global_row(factory: Any, **kwargs: Any) -> Any:
 _SHARED: dict[str, Shared] = {
     'Currency': Shared(StandardCurrencyFactory, {}, 'description',
                        {'description': 'Created', 'short_name': 'CRT', 'rounding': '0.01'}),
-    'Tax': Shared(StandardTaxFactory, {}, 'name', {'name': 'Created', 'tax_rate': '2.5'}),
     'Unit': Shared(StandardUnitFactory, {}, 'description',
                    {'description': 'Created', 'short_name': 'crt', 'is_a_fraction_of': None,
                     'fraction_factor_to_next_higher_unit': None}),
@@ -79,11 +77,9 @@ def _create_payload(name: str) -> dict[str, Any]:
 
 
 def _change_payload(name: str) -> dict[str, Any]:
-    """The field to change. Tax and Unit get all their fields, because their
-    serializers do not take a partial PATCH."""
+    """The field to change. Unit gets all its fields, because its
+    serializer does not take a partial PATCH."""
     payload: dict[str, Any] = {_SHARED[name].field: 'changed'}
-    if name == 'Tax':
-        payload['tax_rate'] = '7.7'
     if name == 'Unit':
         payload.update(short_name='kg', is_a_fraction_of=None, fraction_factor_to_next_higher_unit=None)
     return payload

@@ -63,6 +63,13 @@ class Position(models.Model):
                                               verbose_name=_("Last Calculated Tax"),
                                               blank=True,
                                               null=True)
+    calculated_tax_class = models.ForeignKey("core.Tax",
+                                             on_delete=models.PROTECT,
+                                             verbose_name=_("Calculated With Tax Rate"),
+                                             related_name="+",
+                                             blank=True,
+                                             null=True,
+                                             editable=False)
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         # The lock of booked documents asks and writes in one transaction.
@@ -148,6 +155,7 @@ class CommercialDocumentPosition(WorkspaceScopedModel, Position):
         self.last_pricing_date = calling_model.last_pricing_date
         self.last_calculated_price = calling_model.last_calculated_price
         self.last_calculated_tax = calling_model.last_calculated_tax
+        self.calculated_tax_class = calling_model.calculated_tax_class
         self.commercial_document = attach_to_model
         self.workspace = attach_to_model.workspace
         self.save()

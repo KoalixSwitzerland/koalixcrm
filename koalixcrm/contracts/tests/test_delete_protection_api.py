@@ -264,7 +264,7 @@ _MASTER_DATA: dict[str, tuple[str, Callable, tuple[str, ...]]] = {
 }
 
 
-_GLOBAL = {'Unit', 'Tax', 'Currency', 'ClassificationNode', 'Classification', 'TaskStatus', 'ProjectStatus'}
+_GLOBAL = {'Unit', 'Currency', 'ClassificationNode', 'Classification', 'TaskStatus', 'ProjectStatus'}
 
 
 @pytest.mark.parametrize('case', list(_MASTER_DATA))

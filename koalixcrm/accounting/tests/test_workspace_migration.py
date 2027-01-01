@@ -72,7 +72,11 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
 from koalixcrm.accounting import migration_data
-from koalixcrm.accounting.models import Account, AccountingPeriod, Booking, ProductCategory
+from koalixcrm.accounting.models import (
+    Account, AccountingPeriod, Booking, ProductCategory, TaxAccountAssignment)
+from koalixcrm.core.models.tax import Tax
+from koalixcrm.core.models.workspace import Workspace
+from koalixcrm.products.models import Product
 
 logging.getLogger(migration_data.__name__).addHandler(logging.StreamHandler())
 
@@ -92,11 +96,17 @@ class _old_books:
             workspace=self.workspace, description='c', default_currency=currency, last_modified_by=user)
         party = old.get_model('contacts', 'Party').objects.create(
             workspace=self.workspace, display_name='Customer', last_modified_by=user)
+        unit = old.get_model('core', 'Unit').objects.create(description='piece', short_name='pc')
+        self.tax = old.get_model('core', 'Tax').objects.create(name='VAT', tax_rate='7.7')
+        self.products = [old.get_model('products', 'Product').objects.create(
+            workspace=workspace, title='p', kind='TRADING_GOOD', base_uom=unit, tax_class=self.tax)
+            for workspace in (self.workspace, self.other)]
         self.invoice = old.get_model('contract_object_management', 'Invoice').objects.create(
             party=party,
             workspace=self.workspace, contract=contract, currency=currency, staff=user, last_modified_by=user,
             payable_until=datetime.date(2018, 1, 31), status='C')
         open_late = self.account(1200, open_interest=True)
+        old.get_model('accounting', 'TaxAccountAssignment').objects.create(tax=self.tax, passiva_account=open_late)
         open_first = self.account(1100, open_interest=True)
         bank = self.account(1020)
         revenue = self.account(3000, kind='earnings')
@@ -157,6 +167,16 @@ assert list(Account._base_manager.filter(is_open_interest_account=True).values_l
     'account_number', flat=True)) == [1100]
 assert Account._base_manager.count() == 4
 assert set(Account._base_manager.filter(account_number=3000).values_list('account_type', flat=True)) == {'E'}
+
+# Every workspace has the tax rate, and its rows refer to its own one.
+workspaces = list(Workspace.objects.order_by('pk'))
+taxes = {tax.workspace_id: tax for tax in Tax._base_manager.all()}
+assert len(taxes) == len(workspaces) == Tax._base_manager.count(), taxes
+assert {(tax.name, str(tax.tax_rate)) for tax in taxes.values()} == {('VAT', '7.70')}
+assert taxes[workspaces[0].pk].pk == books.tax.pk
+for product in Product._base_manager.all():
+    assert product.tax_class == taxes[product.workspace_id], product
+assert TaxAccountAssignment._base_manager.get().tax == taxes[books.workspace.pk]
 print('migrated')
 """
 

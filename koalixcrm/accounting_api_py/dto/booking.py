@@ -15,6 +15,8 @@ class Booking(BaseModel):
         self.amount = None
         self.description = None
         self.booking_reference = None
+        self.entry_kind = None
+        self.tax = None
         self.booking_date = None
         self.accounting_period = None
         self.staff = None
