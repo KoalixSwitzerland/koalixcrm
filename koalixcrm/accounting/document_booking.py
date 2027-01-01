@@ -173,17 +173,19 @@ def _book_document(document: Any, user: Any, day: datetime.date, booked_at: date
     open_interest = _open_interest_account(document.workspace_id)
 
     tax_rates = _tax_rates(document.workspace_id, positions, nets)
-    net_weights: dict[Share, Decimal] = {}
-    tax_weights: dict[Tax, Decimal] = {}
+    remaining = Calculations.less_discount(document, Decimal(1), Decimal(1))[0]
+    net_amounts: dict[Share, Decimal] = {}
+    tax_amounts: dict[Tax, Decimal] = {}
     for position, net, tax in zip(positions, nets, tax_rates):
         share = (categories[position.product_type_id].profit_account, tax)
-        net_weights[share] = net_weights.get(share, Decimal(0)) + net
-        tax_weights[tax] = tax_weights.get(tax, Decimal(0)) + (position.last_calculated_tax or Decimal(0))
-    tax_accounts = _tax_accounts(document.workspace_id, [tax for tax, amount in tax_weights.items() if amount])
+        net_amounts[share] = net_amounts.get(share, Decimal(0)) + net * remaining
+        tax_amounts[tax] = (tax_amounts.get(tax, Decimal(0))
+                            + (position.last_calculated_tax or Decimal(0)) * remaining)
+    tax_accounts = _tax_accounts(document.workspace_id, [tax for tax, amount in tax_amounts.items() if amount])
 
-    shares = [*_split(document.last_calculated_price, net_weights).items(),
+    shares = [*_split(document.last_calculated_price, net_amounts).items(),
               *_split(document.last_calculated_tax,
-                      {(tax_accounts[tax], tax): amount for tax, amount in tax_weights.items() if amount}).items()]
+                      {(tax_accounts[tax], tax): amount for tax, amount in tax_amounts.items() if amount}).items()]
     entries = []
     for (account, tax), amount in shares:
         if not amount:
@@ -293,19 +295,16 @@ def _tax_accounts(workspace_id: int, taxes: list[Tax]) -> dict[Tax, Account]:
     return {tax: assignments[tax.pk] for tax in taxes}
 
 
-def _split(total: Decimal | None, weights: dict[Share, Decimal]) -> dict[Share, Decimal]:
-    """Shares ``total`` in proportion to the weights, to 0.01. The largest share
-    takes the difference, of equal ones that of the smallest account number, then
-    that of the older tax rate."""
-    whole = sum(weights.values())
-    if not total and not any(weights.values()):
-        return {}
-    if not whole:
-        raise BookingNotPossible(_("The amounts of the positions add up to zero, so they cannot be shared "
-                                   "between the accounts."))
-    shares = {share: (total * weight / whole).quantize(CENT, rounding=ROUND_HALF_UP)
-              for share, weight in weights.items()}
-    largest = min(shares, key=lambda share: (
-        -abs(shares[share]), share[0].account_number, share[0].pk, share[1].pk))
-    shares[largest] += total - sum(shares.values())
+def _split(total: Decimal | None, amounts: dict[Share, Decimal]) -> dict[Share, Decimal]:
+    """Rounds the amounts to 0.01 and makes them add up to ``total``. The largest
+    share takes the rounding difference, of equal ones that of the smallest
+    account number, then that of the older tax rate."""
+    shares = {share: amount.quantize(CENT, rounding=ROUND_HALF_UP) for share, amount in amounts.items()}
+    difference = (total or Decimal(0)) - sum(shares.values())
+    if difference:
+        if not any(amounts.values()):
+            raise BookingNotPossible(_("The positions do not give the totals of the document. Recalculate it."))
+        largest = min(shares, key=lambda share: (
+            -abs(shares[share]), share[0].account_number, share[0].pk, share[1].pk))
+        shares[largest] += difference
     return shares

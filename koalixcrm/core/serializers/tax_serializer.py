@@ -21,7 +21,6 @@ class TaxJSONSerializer(serializers.ModelSerializer):
     """Core-level Tax serializer. Accounting linkage (activa/passiva accounts)
     is owned by `accounting.TaxAccountAssignment` since CR-2c and surfaced
     through accounting-side serializers only."""
-    tax_rate = serializers.CharField()
     name = serializers.CharField()
 
     class Meta:

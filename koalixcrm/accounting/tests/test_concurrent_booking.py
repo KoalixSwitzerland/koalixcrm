@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Two connections at once: a document is booked once, and nobody changes it
-while it is being booked.
+or its tax rate while it is being booked.
 
 Runs in a process of its own with a database on disk. With
 ``KOALIXCRM_CONCURRENCY_POSTGRES=1`` and the ``SQL_*`` variables of an empty
@@ -100,6 +100,34 @@ def change_position():
 first, second = at_once(lambda: document_booking.book_invoice(invoice, user), change_position)
 assert (first, 'booked' in second) == ('done', True), second
 assert CommercialDocumentPosition._base_manager.get(commercial_document=invoice.pk).quantity == 1
+
+# The tax rate: booked as it was calculated, and the change that waited is refused.
+tax = books.tax('7.60', 2200)
+invoice = books.invoice([(books.product(books.category(3100), tax), '1', '100')])
+document_booking.document_is_booked = answer
+check_rates = document_booking._tax_rates
+
+
+def slow_rates(*args):
+    result = check_rates(*args)
+    asked.set()
+    time.sleep(1.5)
+    return result
+
+
+document_booking._tax_rates = slow_rates
+
+
+def change_rate():
+    rate = type(tax)._base_manager.get(pk=tax.pk)
+    rate.tax_rate = 9
+    rate.save()
+
+
+first, second = at_once(lambda: document_booking.book_invoice(invoice, user), change_rate)
+assert (first, 'no longer changes' in str(second)) == ('done', True), (first, second)
+tax.refresh_from_db()
+assert str(tax.tax_rate) == '7.60'
 print('booked once')
 """
 

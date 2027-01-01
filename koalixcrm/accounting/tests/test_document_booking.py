@@ -160,6 +160,28 @@ def test_of_two_equal_rates_the_one_of_the_product_is_taken(books, admin_user):
     assert {booking.tax for booking in Booking._base_manager.all()} == {taxes[1]}
 
 
+def test_the_remembered_rate_goes_before_an_equal_one_of_the_product(books, admin_user):
+    remembered, other = books.tax('7.60', 2200), books.tax('7.60', 2210)
+    product = books.product(books.category(3000), remembered)
+    invoice = books.invoice([(product, '1', '200')])
+    Product._base_manager.filter(pk=product.pk).update(tax_class=other)
+
+    document_booking.book_invoice(invoice, admin_user)
+
+    assert {booking.tax for booking in Booking._base_manager.all()} == {remembered}
+
+
+def test_a_copied_position_keeps_the_remembered_rate(books):
+    invoice = books.invoice([(books.product(books.category(3000), books.tax('7.60', 2200)), '1', '200')])
+    source = CommercialDocumentPosition._base_manager.get(commercial_document=invoice.pk)
+    copy = CommercialDocumentPosition()
+
+    copy.create_position(source, books.credit_note())
+
+    copy.refresh_from_db()
+    assert copy.calculated_tax_class == source.calculated_tax_class is not None
+
+
 def test_a_payment_and_a_refund_have_no_tax_rate(books, admin_user):
     invoice, note = books.invoice(), books.credit_note()
     document_booking.register_payment(invoice, D('5'), books.bank, admin_user)
@@ -256,15 +278,34 @@ def test_tax_that_no_position_explains_is_refused(books, admin_user):
 def test_shares_add_up_and_the_largest_takes_the_difference(books):
     accounts = [books.account(number, 'E') for number in (3003, 3001, 3002)]
     tax = books.tax('0.00', None)
-    third = {(account, tax): D(1) for account in accounts}
+    third = {(account, tax): D('33.333') for account in accounts}
     shares = document_booking._split(D('100.00'), third)
     assert [shares[a, tax] for a in accounts] == [D('33.33'), D('33.34'), D('33.33')]
     chance = random.Random(7)
     for _round in range(500):
-        total = D(chance.randint(-99999, 99999)) / 100
-        weights = {(a, tax): D(chance.randint(-9999, 99999)) / 1000 for a in accounts}
-        if sum(weights.values()):
-            assert sum(document_booking._split(total, weights).values()) == total
+        amounts = {(a, tax): D(chance.randint(-9999, 99999)) / 1000 for a in accounts}
+        total = sum(amounts.values()).quantize(D('0.01')) + D(chance.randint(-5, 5)) / 100
+        shares = document_booking._split(total, amounts)
+        assert sum(shares.values()) == total
+        assert sorted(abs(shares[key] - amounts[key]) for key in amounts)[-2] <= D('0.005')
+
+
+@pytest.mark.parametrize('deduction, total, low', [
+    ('-310.38', '0.05', D('8.05')), ('-311.00', '0.00', D('8.10')), ('-311.54', '0.00', D('8.10'))])
+def test_taxes_that_nearly_cancel_out_keep_their_amount_per_rate(books, admin_user, deduction, total, low):
+    # 8.10 at the high rate against about as much at the low one.
+    category, none = books.category(3000), books.tax('0.00', None)
+    invoice = books.invoice([
+        (books.product(category, books.tax('8.10', 2210)), '1', '100'),
+        (books.product(category, books.tax('2.60', 2200)), '1', deduction), (books.product(category, none), '1', '500')])
+    assert invoice.last_calculated_tax == D(total)
+
+    document_booking.book_invoice(invoice, admin_user)
+
+    taxes = {source if to == 1100 else to: amount if to == 1100 else -amount
+             for source, to, amount in entries() if 3000 not in (source, to)}
+    assert sum(taxes.values()) == invoice.last_calculated_tax
+    assert abs(taxes[2210] - D('8.10')) <= D('0.03') and abs(taxes[2200] + low) <= D('0.05')
 
 
 def test_a_negative_share_is_booked_the_other_way_round(books, admin_user):
@@ -426,9 +467,9 @@ def test_a_refused_invoice_is_named_with_the_reason_and_nothing_is_booked(client
     assert not Booking._base_manager.exists()
 
 
-def test_weights_that_add_up_to_zero_cannot_be_shared(books):
-    with pytest.raises(BookingNotPossible, match='add up to zero'):
-        document_booking._split(D('1'), {books.bank: D(1), books.open_interest: D(-1)})
+def test_a_total_without_any_amount_cannot_be_shared(books):
+    with pytest.raises(BookingNotPossible, match='do not give the totals'):
+        document_booking._split(D('1'), {})
 
 
 def test_a_credit_note_of_an_invoice_that_is_not_booked_is_refused(client, books):
