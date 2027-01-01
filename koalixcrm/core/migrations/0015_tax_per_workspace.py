@@ -38,7 +38,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ('core', '0014_role_values'),
         *if_installed('koalixcrm.products', ('products', '0017_protect_referenced_rows')),
-        *if_installed('koalixcrm.accounting', ('accounting', '0009_shorten_account_types')),
+        *if_installed('koalixcrm.accounting', ('accounting', '0008_require_workspace')),
     ]
 
     operations = [

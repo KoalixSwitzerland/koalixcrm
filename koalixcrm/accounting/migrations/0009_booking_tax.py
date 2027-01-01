@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("accounting", "0009_shorten_account_types"),
+        ("accounting", "0008_require_workspace"),
         ("core", "0015_tax_per_workspace"),
     ]
 
