@@ -5,10 +5,11 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 from koalixcrm.stock.models.stock_balance import StockBalance
 
 
-class StockBalanceJSONSerializer(serializers.ModelSerializer):
+class StockBalanceJSONSerializer(StrictModelSerializer):
     atp = serializers.DecimalField(max_digits=18, decimal_places=4, read_only=True)
 
     class Meta:

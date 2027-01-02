@@ -25,6 +25,7 @@ from koalixcrm.shared.workspace_guard import (
     has_workspace_field,
     own_or_shared,
 )
+from koalixcrm.shared.write_transaction import write_transaction
 
 if TYPE_CHECKING:
     from django.db.models import Model, QuerySet
@@ -161,6 +162,14 @@ class _ScopedChoices(ActionPermissionsMixin):
 
 class WorkspaceScopedModelAdmin(_ScopedChoices):
     """Mixin to scope ModelAdmin to the request's active workspace."""
+
+    def changeform_view(self, request: HttpRequest, object_id: Any = None, form_url: str = '',
+                        extra_context: Any = None) -> Any:
+        if request.method != 'POST':
+            return super().changeform_view(request, object_id, form_url, extra_context)
+        # The admin reads and checks the whole form before it writes.
+        with write_transaction():
+            return super().changeform_view(request, object_id, form_url, extra_context)
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Any]:
         qs = super().get_queryset(request)

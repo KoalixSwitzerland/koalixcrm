@@ -5,16 +5,19 @@ kind-gated to MANUFACTURED_GOOD/KIT."""
 from decimal import Decimal
 
 import pytest
+from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
 
 from koalixcrm.products.models.choices import ProductKind
 from koalixcrm.products.services.product_kind_policy import check_gate
+from koalixcrm.shared.tests.tenant_objects import api_client, route_for
 from koalixcrm.stock.models.choices import BusinessStep, EventType, ProductionOrderStatus
 from koalixcrm.stock.models.on_hand_record import OnHandRecord
 from koalixcrm.stock.models.stock_movement import StockMovement
 from koalixcrm.stock.services import production_order_workflow
+from koalixcrm.stock.services.component_variant_resolution import resolve_component_variant
 from koalixcrm.stock.services.movement_posting import post_movement
 from koalixcrm.core.tests.factories.unit_factory import StandardUnitFactory
 from koalixcrm.products.tests.factories.bill_of_materials_factory import (
@@ -113,3 +116,37 @@ class ProductionOrderWorkflowTest(TestCase):
                 self.production_order, destination_location=self.output_location,
                 finished_variant=self.finished_variant,
             )
+
+    @pytest.mark.back_end_tests
+    def test_an_order_read_before_it_was_completed_is_not_booked_again(self):
+        production_order_workflow.release(self.production_order)
+        production_order_workflow.start(self.production_order)
+        read_before = type(self.production_order).objects.get(pk=self.production_order.pk)
+        target = {"destination_location": self.output_location, "finished_variant": self.finished_variant}
+        production_order_workflow.complete(self.production_order, **target)
+
+        with self.assertRaisesMessage(ValidationError, "Only an IN_PROGRESS ProductionOrder"):
+            production_order_workflow.complete(read_before, **target)
+        self.assertEqual(StockMovement.objects.filter(variant=self.finished_variant).count(), 1)
+
+    @pytest.mark.back_end_tests
+    def test_an_ambiguous_component_names_the_variants(self):
+        StandardProductVariantFactory(
+            product=self.bom_item.component_product, workspace=self.workspace, sku="COMP-VARIANT-2")
+
+        with self.assertRaises(ValidationError) as refusal:
+            resolve_component_variant(self.bom_item)
+
+        self.assertIn("COMP-VARIANT-1, COMP-VARIANT-2", str(refusal.exception))
+
+    @pytest.mark.back_end_tests
+    def test_rest_answers_400_and_names_the_variants(self):
+        StandardProductVariantFactory(
+            product=self.bom_item.component_product, workspace=self.workspace, sku="COMP-VARIANT-2")
+        production_order_workflow.release(self.production_order)
+        client = api_client(User.objects.create_superuser("root"))
+
+        response = client.post(route_for("ProductionOrder").url(self.workspace, self.production_order.pk) + "start/")
+
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertIn("COMP-VARIANT-2", str(response.content))

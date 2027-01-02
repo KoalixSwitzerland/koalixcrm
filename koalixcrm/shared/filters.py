@@ -33,6 +33,9 @@ are generated here. Substring search belongs to `SearchFilter` with an
 explicit `search_fields`, a per-resource decision about which columns are
 worth an index.
 
+A ViewSet adds filters the model does not yield, such as one over a reverse
+relation, as `extra_filters` (name to `django_filters.Filter`).
+
 A ViewSet that sets `filterset_fields` or `filterset_class` keeps full
 control; this backend then defers to it unchanged.
 """
@@ -128,12 +131,13 @@ class AutoFilterBackend(django_filters.DjangoFilterBackend):
             return super().get_filterset_class(view, queryset)
 
         fields = auto_filter_fields(queryset.model)
-        if not fields:
+        extra = getattr(view, 'extra_filters', {})
+        if not fields and not extra:
             return None
 
         meta = type('Meta', (), {'model': queryset.model, 'fields': fields})
         return type(
             f'{queryset.model.__name__}AutoFilterSet',
             (django_filters.FilterSet,),
-            {'Meta': meta},
+            {'Meta': meta, **extra},
         )

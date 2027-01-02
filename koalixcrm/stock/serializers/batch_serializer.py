@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from rest_framework import serializers
-
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 from koalixcrm.stock.models.batch import Batch
 
 
-class BatchJSONSerializer(serializers.ModelSerializer):
+class BatchJSONSerializer(StrictModelSerializer):
     class Meta:
         model = Batch
         fields = ('id',

@@ -89,14 +89,17 @@ class WorkspaceScopedViewSetMixin:
             # workspace-scoped resource; there is no tenant to attribute the
             # row to, and inventing one is what AC-10 forbids.
             raise PermissionDenied('No authorized workspace for this request.')
-        bad = foreign_references(
-            serializer.Meta.model, serializer.validated_data, active, serializer.instance)
-        if bad:
-            raise ValidationError({name: [FOREIGN_REFERENCE_MESSAGE] for name in bad})
+        self._refuse_foreign_references(serializer, active)
         action = 'add' if serializer.instance is None else 'change'
         if names_another_user(self.request.user, serializer.Meta.model, serializer.validated_data, action):
             raise PermissionDenied('Your role allows only rows of your own.')
         serializer.save(**self._server_values(serializer, active))
+
+    def _refuse_foreign_references(self, serializer: BaseSerializer, workspace: Workspace) -> None:
+        bad = foreign_references(
+            serializer.Meta.model, serializer.validated_data, workspace, serializer.instance)
+        if bad:
+            raise ValidationError({name: [FOREIGN_REFERENCE_MESSAGE] for name in bad})
 
     def _server_values(self, serializer: BaseSerializer, workspace: Workspace) -> dict:
         """The values the backend decides, whatever the client sent."""

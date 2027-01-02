@@ -4,11 +4,16 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from koalixcrm.products.models.product_variant import ProductVariant
+from koalixcrm.shared.rejected_writes import StrictInputMixin, StrictModelSerializer
+from koalixcrm.stock.models.batch import Batch
+from koalixcrm.stock.models.location import Location
 from koalixcrm.stock.models.production_order import ProductionOrder
 from koalixcrm.stock.models.production_order_component import ProductionOrderComponent
+from koalixcrm.stock.models.serial_unit import SerialUnit
 
 
-class ProductionOrderComponentJSONSerializer(serializers.ModelSerializer):
+class ProductionOrderComponentJSONSerializer(StrictModelSerializer):
     class Meta:
         model = ProductionOrderComponent
         fields = ('id',
@@ -24,7 +29,7 @@ class ProductionOrderComponentJSONSerializer(serializers.ModelSerializer):
         read_only_fields = ('actual_qty', 'reservation')
 
 
-class ProductionOrderJSONSerializer(serializers.ModelSerializer):
+class ProductionOrderJSONSerializer(StrictModelSerializer):
     components = ProductionOrderComponentJSONSerializer(many=True, read_only=True)
 
     class Meta:
@@ -47,3 +52,16 @@ class ProductionOrderJSONSerializer(serializers.ModelSerializer):
                   'components')
         read_only_fields = ('status', 'completed_at', 'finished_serial_unit', 'finished_batch',
                             'aggregation_group', 'last_modification', 'date_of_creation')
+
+
+class PickComponentsInputSerializer(StrictInputMixin, serializers.Serializer):
+    source_location = serializers.PrimaryKeyRelatedField(queryset=Location.objects)
+
+
+class CompleteProductionInputSerializer(StrictInputMixin, serializers.Serializer):
+    destination_location = serializers.PrimaryKeyRelatedField(queryset=Location.objects)
+    finished_variant = serializers.PrimaryKeyRelatedField(queryset=ProductVariant.objects)
+    finished_serial_unit = serializers.PrimaryKeyRelatedField(
+        queryset=SerialUnit.objects, required=False, allow_null=True)
+    finished_batch = serializers.PrimaryKeyRelatedField(
+        queryset=Batch.objects, required=False, allow_null=True)

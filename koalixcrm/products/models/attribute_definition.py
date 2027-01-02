@@ -77,6 +77,9 @@ class AttributeDefinition(models.Model):
 
     def clean(self) -> None:
         super().clean()
+        # An emptied input field arrives as None or an empty text.
+        if self.enum_values in (None, "", {}):
+            self.enum_values = []
         if self.scope == AttributeScope.GLOBAL and self.workspace_id is not None:
             raise ValidationError(_("A GLOBAL-scope attribute definition must not carry a workspace."))
         if self.scope != AttributeScope.GLOBAL and self.workspace_id is None:
@@ -87,7 +90,8 @@ class AttributeDefinition(models.Model):
             raise ValidationError({'scope': _(
                 "Other workspaces use this definition, so it stays GLOBAL.")})
         if self.data_type == AttributeDataType.ENUM and not self.enum_values:
-            raise ValidationError(_("An enum attribute definition requires at least one enum_values entry."))
+            raise ValidationError(
+                {"enum_values": _("An enum attribute definition requires at least one enum_values entry.")})
 
     def accepts_group(self, group) -> bool:
         """A shared definition is seen by everybody, so its group has to be shared, too."""

@@ -18,12 +18,12 @@ import datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext as _
 
 from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
 from koalixcrm.products.models.choices import KitMode, ProductKind, ProductLifecycleStatus
-from koalixcrm.products.models.product_price import ProductPrice
 from koalixcrm.products.services.product_lifecycle import validate_lifecycle_transition
 from koalixcrm.products.services.product_kind_policy import validate_kind_change
 
@@ -97,68 +97,48 @@ class Product(WorkspaceScopedModel):
 
     def clean(self) -> None:
         super().clean()
-        old_status = None
-        old_kind = None
+        self.product_type_identifier = self.product_type_identifier or None
+        stored = None
         if self.pk is not None:
-            old_row = (
-                Product.objects.filter(pk=self.pk)
-                .values_list("lifecycle_status", "kind")
+            stored = (
+                Product._base_manager.filter(pk=self.pk)
+                .values("lifecycle_status", "kind", "product_type_identifier", "base_uom_id")
                 .first()
             )
-            if old_row is not None:
-                old_status, old_kind = old_row
-        validate_lifecycle_transition(old_status, self.lifecycle_status)
-        # ADR-0019: kind is immutable once a lock-set member exists.
-        validate_kind_change(self, old_kind, self.kind)
+        stored = stored or {}
+        errors = {}
+        try:
+            validate_lifecycle_transition(stored.get("lifecycle_status"), self.lifecycle_status)
+        except ValidationError as error:
+            errors["lifecycle_status"] = error.messages
+        try:
+            # The kind is fixed once data depends on it.
+            validate_kind_change(self, stored.get("kind"), self.kind)
+        except ValidationError as error:
+            errors["kind"] = error.messages
+        # Imported here: the lock helpers use the models of this package.
+        from koalixcrm.products.services.field_locks import base_unit_error
 
-    def get_price(
-        self,
-        date: datetime.date,
-        unit: Unit,
-        party: Party | None,
-        currency: Currency,
-    ) -> Decimal:
-        """Find the applicable price for this Product at `date` for the
-        given `party`, returning the price as a Decimal.
+        message = base_unit_error(self, stored.get("base_uom_id"))
+        if message:
+            errors["base_uom"] = message
+        from koalixcrm.products.services.family_rules import family_errors
 
-        Args:
-            party: koalixcrm.contacts.models.party.Party  (the customer)
-            unit: koalixcrm.core.models.Unit
-            currency: koalixcrm.core.models.Currency
-            date: datetime.date
+        for name, message in family_errors(self).items():
+            errors.setdefault(name, message)
+        # An unchanged number stays, also when another product carries it.
+        number = self.product_type_identifier
+        if number != stored.get("product_type_identifier") and self.is_article_number_taken(self.workspace_id, number):
+            errors["product_type_identifier"] = _("Another product already has this product number.")
+        if errors:
+            raise ValidationError(errors)
 
-        Raises:
-            NoPriceFound if no valid product price matches.
-        """
-        # ADR-0021 Amendment 2026-06-28: ProductPrice keys to ProductVariant,
-        # not Product. This Product-level lookup considers prices across all
-        # of this Product's variants (a superset of the pre-rekey behaviour,
-        # which is identical for the common single-variant case). Callers
-        # that need a specific variant's price should query
-        # `ProductPrice.objects.filter(variant=variant)` or use
-        # `koalixcrm.products.services.price_resolution.resolve_price`
-        # directly.
-        prices = ProductPrice.objects.filter(variant__product=self)
-        valid_prices = list()
-        for price in list(prices):
-            currency_factor = price.get_currency_transform_factor(currency, self.id)
-            unit_factor = price.get_unit_transform_factor(unit, self.id)
-            group_factor = price.get_party_group_transform_factor(party, self.id)
-            date_in_range = price.is_date_in_range(date)
-            if date_in_range \
-                    and currency_factor != 0 \
-                    and unit_factor != 0 \
-                    and group_factor != 0:
-                transformed_price = price.price*group_factor*unit_factor*currency_factor
-                valid_prices.append(transformed_price)
-        if len(valid_prices) > 0:
-            lowest_price = valid_prices[0]
-            for price in valid_prices:
-                if price < lowest_price:
-                    lowest_price = price
-            return lowest_price
-        else:
-            raise Product.NoPriceFound(party, unit, date, currency, self)
+    def is_article_number_taken(self, workspace_id: int | None, number: str | None) -> bool:
+        """True when another product of the workspace has ``number``."""
+        if not number or workspace_id is None:
+            return False
+        rows = Product._base_manager.filter(workspace_id=workspace_id, product_type_identifier=number)
+        return rows.exclude(pk=self.pk).exists()
 
     def get_tax_rate(self) -> Decimal:
         return self.tax_class.get_tax_rate()

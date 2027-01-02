@@ -15,7 +15,7 @@ class StandardProductVariantFactory(factory.django.DjangoModelFactory):
     workspace = factory.SubFactory(DefaultWorkspaceFactory)
     product = factory.SubFactory(StandardProductTypeFactory)
     sku = "SKU-123456"
-    gtin = "01234567890128"
+    gtin = None
     mpn = "MPN-123456"
     weight_kg = "1.5000"
     dimensions_length_m = "0.1000"

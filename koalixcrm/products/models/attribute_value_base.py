@@ -26,6 +26,7 @@ which additionally refuses to overwrite an explicit operator value with an
 import (ADR-0018 §Quellpriorität)."""
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext as _
 
@@ -65,6 +66,15 @@ class ProductAttributeValueBase(WorkspaceScopedModel):
     imported_at = models.DateTimeField(verbose_name=_("Imported At"), null=True, blank=True)
     last_modification = models.DateTimeField(verbose_name=_("Last modified"), auto_now=True)
     date_of_creation = models.DateTimeField(verbose_name=_("Created at"), auto_now_add=True)
+
+    def clean(self) -> None:
+        super().clean()
+        # The services import the models.
+        from koalixcrm.products.services.attribute_value_rules import value_errors
+
+        errors = value_errors(self, getattr(self, "same_form_rows", ()))
+        if errors:
+            raise ValidationError(errors)
 
     class Meta:
         abstract = True

@@ -19,7 +19,7 @@ from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
 from koalixcrm.shared.tests.tenant_objects import Tenant, exists, make_workspace
 
 _PROTECTED = """
-contract_object_management.CommercialDocumentPosition product_type unit
+contract_object_management.CommercialDocumentPosition product_type unit variant
 products.Product base_uom tax_class product_family
 products.BomItem unit alternative_component
 products.Price unit currency
@@ -44,9 +44,9 @@ contract_object_management.CommercialDocumentEmailAssignment email
 contract_object_management.ContractAddressAssignment address
 contract_object_management.ContractPhoneAssignment phone_number
 contract_object_management.ContractEmailAssignment email
-stock.StockMovement handling_unit created_by
+stock.StockMovement handling_unit created_by uom cost_currency
 stock.GoodsReceipt created_by
-stock.OnHandRecord handling_unit
+stock.OnHandRecord handling_unit uom
 products.ProductAttributeString attribute_definition
 products.ProductAttributeInt attribute_definition
 products.ProductAttributeDecimal attribute_definition

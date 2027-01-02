@@ -31,3 +31,6 @@ class ProductFamily(WorkspaceScopedModel):
         verbose_name = _("Product Family")
         verbose_name_plural = _("Product Families")
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["workspace", "name"], name="productfamily_unique_name"),
+        ]

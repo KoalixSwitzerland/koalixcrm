@@ -192,7 +192,7 @@ class MovementPostingTest(TestCase):
 _MOVEMENT_REFERENCES = {
     'variant': ('receiving', ()),
     'product': ('receiving', ()),
-    # An adjustment books a positive quantity onto the only location named.
+    # An adjustment takes the quantity out of the only location named.
     'source_location': ('adjustment', ('destination_location',)),
     'destination_location': ('receiving', ()),
     'batch': ('receiving', ()),
@@ -272,6 +272,12 @@ def test_post_movement_over_rest_rejects_foreign_records(tenants, field):
     own, foreign = tenants
     client = api_client(make_member(own.workspace))
     url = route_for('StockMovement', detail=False).url(own.workspace)
+
+    if field == 'source_location':
+        post_movement(
+            workspace=own.workspace, event_type=EventType.OBJECT_EVENT, business_step=BusinessStep.RECEIVING,
+            occurred_at=timezone.now(), variant=own['ProductVariant'], destination_location=own['Location'],
+            qty=Decimal('1'), uom=StandardUnitFactory())
 
     control = client.post(url, _as_payload(_movement_kwargs(own, field, own)), format='json')
     assert control.status_code == 201, f'broken test: {control.status_code} {control.content[:300]}'

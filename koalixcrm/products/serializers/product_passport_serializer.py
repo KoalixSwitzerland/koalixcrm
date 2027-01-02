@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from rest_framework import serializers
-
 from koalixcrm.products.models.product_passport import ProductPassport
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 
 
-class ProductPassportJSONSerializer(serializers.ModelSerializer):
+class ProductPassportJSONSerializer(StrictModelSerializer):
     class Meta:
         model = ProductPassport
         fields = ('id', 'product', 'passport_data')

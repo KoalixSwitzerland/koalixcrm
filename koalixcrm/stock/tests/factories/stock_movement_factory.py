@@ -29,4 +29,5 @@ class StandardStockMovementFactory(factory.django.DjangoModelFactory):
     destination_location = factory.SubFactory(StandardLocationFactory)
     qty = "10.0000"
     uom = factory.SubFactory(StandardUnitFactory)
+    qty_base = factory.SelfAttribute("qty")
     idempotency_key = factory.LazyFunction(uuid.uuid4)

@@ -2,6 +2,8 @@
 """ViewSets for the six typed EAV value tables (ADR-0004)."""
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
+
 from koalixcrm.products.models.product_attribute_bool import ProductAttributeBool
 from koalixcrm.products.models.product_attribute_decimal import ProductAttributeDecimal
 from koalixcrm.products.models.product_attribute_enum import ProductAttributeEnum
@@ -18,35 +20,51 @@ from koalixcrm.products.serializers.product_attribute_value_serializers import (
     ProductAttributeReferenceJSONSerializer,
     ProductAttributeStringJSONSerializer,
 )
+from koalixcrm.products.services.attribute_value_rules import value_errors
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.rejected_writes import RejectedWritesViewSetMixin
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 
 
-class ProductAttributeStringViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class AttributeValueViewSet(RejectedWritesViewSetMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
+
+    def _save_in_workspace(self, serializer):
+        """Runs in the transaction of the write."""
+        model, stored = serializer.Meta.model, serializer.instance
+        row = model() if stored is None else model._base_manager.get(pk=stored.pk)
+        for name, value in serializer.validated_data.items():
+            setattr(row, name, value)
+        errors = value_errors(row)
+        if errors:
+            raise ValidationError(errors)
+        super()._save_in_workspace(serializer)
+
+
+class ProductAttributeStringViewSet(AttributeValueViewSet):
     serializer_class = ProductAttributeStringJSONSerializer
     queryset = ProductAttributeString.objects.all()
 
 
-class ProductAttributeIntViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class ProductAttributeIntViewSet(AttributeValueViewSet):
     serializer_class = ProductAttributeIntJSONSerializer
     queryset = ProductAttributeInt.objects.all()
 
 
-class ProductAttributeDecimalViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class ProductAttributeDecimalViewSet(AttributeValueViewSet):
     serializer_class = ProductAttributeDecimalJSONSerializer
     queryset = ProductAttributeDecimal.objects.all()
 
 
-class ProductAttributeBoolViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class ProductAttributeBoolViewSet(AttributeValueViewSet):
     serializer_class = ProductAttributeBoolJSONSerializer
     queryset = ProductAttributeBool.objects.all()
 
 
-class ProductAttributeEnumViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class ProductAttributeEnumViewSet(AttributeValueViewSet):
     serializer_class = ProductAttributeEnumJSONSerializer
     queryset = ProductAttributeEnum.objects.all()
 
 
-class ProductAttributeReferenceViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class ProductAttributeReferenceViewSet(AttributeValueViewSet):
     serializer_class = ProductAttributeReferenceJSONSerializer
     queryset = ProductAttributeReference.objects.all()

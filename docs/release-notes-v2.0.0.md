@@ -160,3 +160,35 @@ for v2.0.0; the PDF service otherwise ends with "Document is empty". Action: fol
 - The REST API has no backward compatibility with 1.14.x. Action: adapt every API client.
 - The nested PDF-export JSON names the product's unit and tax `base_uom` and `tax_class` (there is no
   `default_unit` or `tax`). In the PDF-export XML the product of a position is the element `product`.
+- Every product has at least one variant, and SKU, GTIN and MPN are fields of the variant. SKU and GTIN are
+  unique within a workspace; a GTIN is checked and stored with 14 digits. The upgrade creates the variants and
+  lists products that share a product number. Action: see "Products and variants" in the upgrade guide.
+- A product number that another product of the workspace has is refused. The product list filters by `sku`.
+- Products in REST: `manufacturer_party` and `product_family` are ids, `base_uom` and `tax_class` stay nested,
+  and `kit_mode`, `product_family` and `manufacturer_party` are writable. The kind of a product stays fixed once it
+  has stock, movements, a bill of materials, a service profile or a kit mode. Action: adapt API clients.
+- The REST API of products and stock answers a faulty write with HTTP 400 and the field: duplicate values,
+  references to rows that do not exist, unknown fields and read-only fields with a changed value. Actions report
+  errors by field, no longer under `detail`. Action: send only the fields of the resource and read field errors.
+- The name of a product family is unique within a workspace, and all products of a family have the same kind. A
+  product has one value of an attribute, unless the attribute is marked as multivalued.
+- A document position with a product names a variant of it (REST field `variant`). It is set by itself for a
+  product with one variant; otherwise a write without it is refused with HTTP 400. The upgrade fills existing
+  positions. Action: let API clients send `variant` for products with several variants.
+- Positions are priced with the prices of their variant only. A price list applies by itself only through the
+  customer segment, never when it has a channel. `Product.get_price` is gone; use
+  `koalixcrm.products.services.price_resolution.resolve_price`.
+- A new or changed price that is negative, ends before it starts or overlaps a price of the same variant, price
+  list, party group, unit and currency is refused. Existing prices stay until they are changed.
+- Stock movements: the quantity is greater than zero and the source and destination location give the direction,
+  for adjustments too. It is converted into the base unit of the product (`qty_base`) and stock is kept in that
+  unit; a missing conversion is refused. A movement can carry a cost per base unit with its currency, and keeps
+  the document reference sent over REST. Action: send positive quantities.
+- A movement with `compensates` reverses another one and takes its fields over from it; a movement is reversed
+  once. A serial unit is in stock at one location at most.
+- On-hand records and stock balances are read-only, over REST (HTTP 405) and in the admin, for superusers too.
+  Action: correct stock with a movement or an inventory count.
+- The base unit of a product is fixed once it has a movement, the tracking mode of a variant while it has stock
+  or a movement.
+- A scanned code without GS1 prefix that fits several records is answered with HTTP 409 and the `candidates`;
+  a GTIN is found in every spelling.

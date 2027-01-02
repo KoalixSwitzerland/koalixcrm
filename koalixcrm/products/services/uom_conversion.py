@@ -6,7 +6,7 @@ AC-2): a stored `(product, A -> B, factor=f)` row also answers the reverse
 Justification: framework — ORM lookup with reverse-factor derivation, consumed inline wherever a quantity conversion is needed; still needed with the microservice fleet deleted."""
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING
 
 from koalixcrm.products.models.unit_of_measure_conversion import (
@@ -54,3 +54,25 @@ def get_conversion_factor(product: "Product", from_unit: "Unit", to_unit: "Unit"
         return Decimal(1) / reverse.factor
 
     raise NoConversionFound(product, from_unit, to_unit)
+
+
+#: The places a quantity in the base unit is kept with.
+_BASE_QUANTITY_STEP = Decimal("0.0001")
+
+
+def to_base_quantity(product: "Product", quantity: Decimal, unit: "Unit") -> Decimal:
+    """``quantity`` of ``unit`` in the base unit of ``product``: by the stored
+    conversion, else divided by the one stored the other way round. Rounded
+    once, half up, to four places. Raises `NoConversionFound`."""
+    base_unit = product.base_uom
+    if unit.pk != base_unit.pk:
+        rows = UnitOfMeasureConversion._base_manager.filter(product=product)
+        direct = rows.filter(from_unit=unit, to_unit=base_unit).first()
+        if direct is not None:
+            quantity = quantity * direct.factor
+        else:
+            reverse = rows.filter(from_unit=base_unit, to_unit=unit).first()
+            if reverse is None:
+                raise NoConversionFound(product, unit, base_unit)
+            quantity = quantity / reverse.factor
+    return quantity.quantize(_BASE_QUANTITY_STEP, rounding=ROUND_HALF_UP)

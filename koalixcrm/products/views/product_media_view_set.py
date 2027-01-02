@@ -9,9 +9,10 @@ from koalixcrm.products.serializers.product_media_serializer import (
     ProductMediaJSONSerializer,
 )
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.rejected_writes import RejectedWritesViewSetMixin
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 
 
-class ProductMediaViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class ProductMediaViewSet(RejectedWritesViewSetMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = ProductMediaJSONSerializer
     queryset = ProductMedia.objects.all()

@@ -8,12 +8,12 @@ routes through `services/movement_posting.post_movement` (never a generic
 """
 from __future__ import annotations
 
-from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import status
 from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.response import Response
 
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.rejected_writes import RejectedWritesViewSetMixin
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 from koalixcrm.stock.models.stock_movement import StockMovement
 from koalixcrm.stock.serializers.stock_movement_serializer import (
@@ -23,7 +23,7 @@ from koalixcrm.stock.serializers.stock_movement_serializer import (
 from koalixcrm.stock.services.movement_posting import post_movement
 
 
-class StockMovementViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class StockMovementViewSet(RejectedWritesViewSetMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = StockMovementJSONSerializer
     queryset = StockMovement.objects.all()
 
@@ -36,16 +36,11 @@ class StockMovementViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        workspace = self._resolve_workspace()
-        try:
-            movement = post_movement(
-                workspace=workspace,
-                created_by=request.user if request.user.is_authenticated else None,
-                **serializer.validated_data,
-            )
-        except DjangoValidationError as exc:
-            detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
-            return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
+        movement = post_movement(
+            workspace=self._resolve_workspace(),
+            created_by=request.user if request.user.is_authenticated else None,
+            **serializer.validated_data,
+        )
 
         output = StockMovementJSONSerializer(movement, context=self.get_serializer_context())
         return Response(output.data, status=status.HTTP_201_CREATED)

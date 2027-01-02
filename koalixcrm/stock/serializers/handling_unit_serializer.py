@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from rest_framework import serializers
-
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 from koalixcrm.stock.models.handling_unit import HandlingUnit
 
 
-class HandlingUnitJSONSerializer(serializers.ModelSerializer):
+class HandlingUnitJSONSerializer(StrictModelSerializer):
     class Meta:
         model = HandlingUnit
         fields = ('id',

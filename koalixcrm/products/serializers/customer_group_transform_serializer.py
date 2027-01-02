@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from rest_framework import serializers
-
 from koalixcrm.products.models.customer_group_transform import CustomerGroupTransform
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 
 
-class CustomerGroupTransformJSONSerializer(serializers.ModelSerializer):
+class CustomerGroupTransformJSONSerializer(StrictModelSerializer):
     class Meta:
         model = CustomerGroupTransform
         fields = '__all__'

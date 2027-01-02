@@ -10,19 +10,20 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.core.exceptions import ValidationError as DjangoValidationError
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.rejected_writes import RejectedWritesViewSetMixin
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 from koalixcrm.stock.models.stock_reservation import StockReservation
 from koalixcrm.stock.serializers.stock_reservation_serializer import StockReservationJSONSerializer
 from koalixcrm.stock.services import reservation_lifecycle
 
 
-class StockReservationViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class StockReservationViewSet(RejectedWritesViewSetMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = StockReservationJSONSerializer
     queryset = StockReservation.objects.all()
     action_permissions = {
@@ -32,9 +33,11 @@ class StockReservationViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
         'fulfill': ['stock.change_stockreservation', 'stock.add_stockmovement'],
     }
 
+    @extend_schema(request=None)
     @action(detail=True, methods=['post'])
     def mark_sent(self, request, pk=None, **kwargs: Any):
         reservation = self.get_object()
+        self.action_input()
         try:
             reservation_lifecycle.mark_sent(reservation)
         except reservation_lifecycle.ReservationConflict as exc:
@@ -42,33 +45,28 @@ class StockReservationViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
                 {"detail": str(exc), "colliding_reservation_id": exc.colliding_reservation_id},
                 status=status.HTTP_409_CONFLICT,
             )
-        except DjangoValidationError as exc:
-            return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(reservation).data)
 
+    @extend_schema(request=None)
     @action(detail=True, methods=['post'])
     def confirm(self, request, pk=None, **kwargs: Any):
         reservation = self.get_object()
-        try:
-            reservation_lifecycle.confirm(reservation)
-        except DjangoValidationError as exc:
-            return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+        self.action_input()
+        reservation_lifecycle.confirm(reservation)
         return Response(self.get_serializer(reservation).data)
 
+    @extend_schema(request=None)
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None, **kwargs: Any):
         reservation = self.get_object()
-        try:
-            reservation_lifecycle.cancel(reservation)
-        except DjangoValidationError as exc:
-            return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+        self.action_input()
+        reservation_lifecycle.cancel(reservation)
         return Response(self.get_serializer(reservation).data)
 
+    @extend_schema(request=None)
     @action(detail=True, methods=['post'])
     def fulfill(self, request, pk=None, **kwargs: Any):
         reservation = self.get_object()
-        try:
-            reservation_lifecycle.fulfill(reservation)
-        except DjangoValidationError as exc:
-            return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+        self.action_input()
+        reservation_lifecycle.fulfill(reservation)
         return Response(self.get_serializer(reservation).data)

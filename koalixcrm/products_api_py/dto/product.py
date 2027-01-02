@@ -25,6 +25,7 @@ class Product(BaseModel):
         self.manufacturer_party = None
         self.country_of_origin = None
         self.product_family = None
+        self.kit_mode = None
         self.date_of_creation = None
         self.last_modification = None
         super().__init__(data)

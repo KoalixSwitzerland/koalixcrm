@@ -13,6 +13,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from django.core.exceptions import ValidationError
+
+from koalixcrm.products.services.gtin import normalize_gtin
 from koalixcrm.stock.services import gs1_parser
 
 if TYPE_CHECKING:
@@ -84,25 +87,30 @@ def _resolve_gs1(code: str, *, workspace: "Workspace") -> ScanMatch | None:
 
 
 def _resolve_free_text(code: str, *, workspace: "Workspace") -> list[ScanMatch]:
+    """Every record of the four steps that carries ``code``."""
     from koalixcrm.products.models.product_variant import ProductVariant
     from koalixcrm.stock.models.location import Location
     from koalixcrm.stock.models.serial_unit import SerialUnit
 
-    matches: list[ScanMatch] = []
-
-    location = Location.objects.filter(workspace=workspace, external_ref=code).first()
-    if location is not None:
-        matches.append(ScanMatch("location", location.pk, "external_ref", location))
-
-    unit = SerialUnit.objects.filter(workspace=workspace, global_uid=code).first()
-    if unit is not None:
-        matches.append(ScanMatch("serial_unit", unit.pk, "global_uid", unit))
-
-    variant = ProductVariant.objects.filter(workspace=workspace, sku=code).first()
-    if variant is not None:
-        matches.append(ScanMatch("product_variant", variant.pk, "sku", variant))
-
-    return matches
+    try:
+        # A GTIN is stored with 14 digits, whatever spelling is scanned.
+        gtin = normalize_gtin(code)
+    except ValidationError:
+        gtin = None
+    steps = (
+        ("location", Location, "external_ref", code),
+        ("serial_unit", SerialUnit, "global_uid", code),
+        ("product_variant", ProductVariant, "sku", code),
+        ("product_variant", ProductVariant, "gtin", gtin),
+    )
+    matches: dict[tuple, ScanMatch] = {}
+    for kind, model, name, value in steps:
+        if not value:
+            continue
+        for row in model.objects.filter(workspace=workspace, **{name: value}).order_by("pk"):
+            # A record hit twice counts once, under the field of the first step.
+            matches.setdefault((kind, row.pk), ScanMatch(kind, row.pk, name, row))
+    return list(matches.values())
 
 
 def resolve(code: str, *, workspace: "Workspace") -> ScanMatch:

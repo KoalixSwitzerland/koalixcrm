@@ -10,9 +10,13 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from koalixcrm.shared.rejected_writes import StrictInputMixin
 
-class ScanResolveRequestSerializer(serializers.Serializer):
+
+class ScanResolveRequestSerializer(StrictInputMixin, serializers.Serializer):
     code = serializers.CharField(
+        # A GS1 element string may start or end with a separator character.
+        trim_whitespace=False,
         help_text="Raw scanned code: a GS1 element string or a free-text identifier.",
     )
 

@@ -7,9 +7,10 @@ from koalixcrm.products.serializers.service_profile_serializer import (
     ServiceProfileJSONSerializer,
 )
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.rejected_writes import RejectedWritesViewSetMixin
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 
 
-class ServiceProfileViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class ServiceProfileViewSet(RejectedWritesViewSetMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = ServiceProfileJSONSerializer
     queryset = ServiceProfile.objects.all()

@@ -6,6 +6,7 @@ ProductAdmin for koalixcrm products (ADR-0003 renamed `ProductType` ->
 from __future__ import annotations
 
 from django.contrib import admin
+from django.db import transaction
 from django.utils.translation import gettext as _
 
 from koalixcrm.core.admin.currency_transform_admin import CurrencyTransformInlineAdmin
@@ -38,6 +39,8 @@ from koalixcrm.products.admin.unit_of_measure_conversion_admin import (
     UnitOfMeasureConversionInlineAdmin,
 )
 from koalixcrm.products.models.product import Product
+from koalixcrm.products.services.field_locks import lock_product_and_variants
+from koalixcrm.products.services.minimum_variant import ensure_variant
 
 
 @admin.register(Product)
@@ -91,3 +94,17 @@ class ProductAdmin(WorkspaceScopedModelAdmin, admin.ModelAdmin):
                BillOfMaterialsInlineAdmin,
                ServiceProfileInlineAdmin,
                ProductPassportInlineAdmin]
+
+    def changeform_view(self, request, object_id=None, form_url='', extra_context=None):
+        if request.method != 'POST' or not str(object_id or '').isdecimal():
+            return super().changeform_view(request, object_id, form_url, extra_context)
+        # Base unit and tracking modes are checked under the lock of the
+        # postings, which comes before the first read of the transaction.
+        with transaction.atomic():
+            lock_product_and_variants(int(object_id))
+            return super().changeform_view(request, object_id, form_url, extra_context)
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        # A product saved without a variant row gets one.
+        ensure_variant(form.instance)

@@ -28,7 +28,8 @@ def backfill_variant(apps, schema_editor):
             variant = ProductVariant.objects.create(
                 workspace_id=product.workspace_id,
                 product_id=product.id,
-                sku=f"{sku_seed}-DEFAULT",
+                # The field holds 200 characters.
+                sku=f"{sku_seed[:192]}-DEFAULT",
             )
         price.variant_id = variant.id
         price.save(update_fields=["variant_id"])

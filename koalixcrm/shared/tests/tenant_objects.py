@@ -362,8 +362,11 @@ def _party_group_membership(t: Tenant) -> Any:
 # products
 @_builder('Product')
 def _product(t: Tenant) -> Any:
-    return t.make(StandardProductTypeFactory, product_type_identifier=f'P-{t.tag}', title=f'Product {t.tag}',
-                  last_modified_by=t.user())
+    product = t.make(StandardProductTypeFactory, product_type_identifier=f'P-{t.tag}', title=f'Product {t.tag}',
+                     last_modified_by=t.user())
+    # Every product has a variant.
+    t.make(StandardProductVariantFactory, product=product, sku=f'SKU-{t.tag}')
+    return product
 
 
 @_builder('ProductFamily')
@@ -373,7 +376,7 @@ def _product_family(t: Tenant) -> Any:
 
 @_builder('ProductVariant')
 def _variant(t: Tenant) -> Any:
-    return t.make(StandardProductVariantFactory, product=t['Product'], sku=f'SKU-{t.tag}')
+    return t['Product'].variants.get()
 
 
 @_builder('ProductTranslation')

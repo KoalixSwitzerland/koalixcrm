@@ -22,8 +22,9 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
 from django.utils.translation import gettext as _
+
+from koalixcrm.shared.write_transaction import write_transaction
 
 if TYPE_CHECKING:
     from koalixcrm.products.models.bill_of_materials import BillOfMaterials
@@ -82,7 +83,7 @@ def compute_explosion(bill_of_materials: "BillOfMaterials") -> ExplosionResult:
     return result
 
 
-@transaction.atomic
+@write_transaction()
 def explode(bill_of_materials: "BillOfMaterials") -> ExplosionResult:
     """Compute the explosion and persist it to `BillOfMaterialsExplosion`,
     replacing any prior snapshot for this BOM. Returns the `ExplosionResult`

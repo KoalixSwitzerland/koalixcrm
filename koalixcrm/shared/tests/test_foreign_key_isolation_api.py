@@ -170,6 +170,18 @@ def test_the_walk_found_the_relations():
     assert len(RELATIONS) > 80
 
 
+#: Own targets that a rule of the resource refuses for the row used here.
+REFUSED_BY_A_RULE = {
+    ('commercial-document-positions', 'variant'),
+    ('product-variants', 'product'),
+    ('product-supplies', 'supplier'),
+    ('bills-of-materials', 'product'),
+    ('bom-items', 'default_component_variant'),
+    ('service-profiles', 'product'),
+    ('rental-assignments', 'reservation'),
+}
+
+
 @pytest.mark.parametrize('route, field, target', RELATIONS)
 def test_foreign_pk_is_rejected_on_its_field(world, route: Route, field: str, target: str):
     own_target = world.other_own[target]
@@ -183,7 +195,10 @@ def test_foreign_pk_is_rejected_on_its_field(world, route: Route, field: str, ta
         url, write, payload = route.url(world.workspace_a), world.client.post, {}
 
     control = write(url, {**payload, field: own_target.pk}, format='json')
-    assert field not in _errors(control), f'broken test, own target refused: {_body(control)}'
+    refusal = str(_errors(control).get(field, ''))
+    assert not refusal or (route.resource, field) in REFUSED_BY_A_RULE, \
+        f'broken test, own target refused: {_body(control)}'
+    assert 'does not exist' not in refusal, _body(control)
 
     rows = route.model._base_manager.count()
     response = write(url, {**payload, field: foreign_target.pk}, format='json')
@@ -323,17 +338,29 @@ def test_generic_reference_to_a_foreign_row_is_rejected(world, model, type_field
 # the creator of a goods receipt
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize('claims_another_user', [False, True], ids=['not-sent', 'another-user-sent'])
-def test_goods_receipt_created_by_is_caller(world, claims_another_user):
-    payload = {'supplier_party': world.own['Party'].pk, 'received_at': timezone.now().isoformat()}
-    if claims_another_user:
-        payload['created_by'] = world.foreign.user().pk
+def _receipt_payload(world) -> dict:
+    return {'supplier_party': world.own['Party'].pk, 'received_at': timezone.now().isoformat()}
+
+
+def test_goods_receipt_created_by_is_caller(world):
     route = route_for('GoodsReceipt', detail=False)
 
-    response = world.client.post(route.url(world.workspace_a), payload, format='json')
+    response = world.client.post(route.url(world.workspace_a), _receipt_payload(world), format='json')
 
     assert response.status_code == 201, _body(response)
     assert route.model._base_manager.get(pk=response.json()['id']).created_by_id == world.caller.pk
+
+
+def test_goods_receipt_created_by_cannot_be_claimed(world):
+    route = route_for('GoodsReceipt', detail=False)
+    rows = route.model._base_manager.count()
+    payload = {**_receipt_payload(world), 'created_by': world.foreign.user().pk}
+
+    response = world.client.post(route.url(world.workspace_a), payload, format='json')
+
+    assert response.status_code == 400, _body(response)
+    assert 'created_by' in response.json()
+    assert route.model._base_manager.count() == rows
 
 
 def test_goods_receipt_created_by_cannot_be_changed(world):

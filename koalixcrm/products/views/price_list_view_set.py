@@ -7,9 +7,10 @@ from koalixcrm.products.serializers.price_list_serializer import (
     PriceListJSONSerializer,
 )
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.rejected_writes import RejectedWritesViewSetMixin
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 
 
-class PriceListViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class PriceListViewSet(RejectedWritesViewSetMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = PriceListJSONSerializer
     queryset = PriceList.objects.all()
