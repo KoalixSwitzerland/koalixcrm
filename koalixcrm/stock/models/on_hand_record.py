@@ -12,6 +12,8 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.db.models import F, Value
+from django.db.models.functions import Coalesce
 from django.utils.translation import gettext as _
 
 from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
@@ -88,29 +90,6 @@ class OnHandRecord(WorkspaceScopedModel):
             raise ValidationError(
                 _("A serial-tracked OnHandRecord must have qty_on_hand = 1.")
             )
-        self._assert_no_exact_duplicate()
-
-    def _assert_no_exact_duplicate(self) -> None:
-        # UniqueConstraint below is the DB-level backstop, but SQL NULL
-        # semantics treat two NULLs as distinct, so it does not by itself
-        # reject two NONE-tracked rows that share every other key field
-        # (REQ-0019 AC-2 requires exact-tuple rejection, NULLs included).
-        duplicate_qs = OnHandRecord.objects.filter(
-            workspace=self.workspace,
-            variant=self.variant,
-            location=self.location,
-            batch=self.batch,
-            serial_unit=self.serial_unit,
-            owner_type=self.owner_type,
-            owner_party=self.owner_party,
-        )
-        if self.pk is not None:
-            duplicate_qs = duplicate_qs.exclude(pk=self.pk)
-        if duplicate_qs.exists():
-            raise ValidationError(
-                _("A duplicate OnHandRecord already exists for this "
-                  "(variant, location, batch, serial_unit, owner_type, owner_party) combination.")
-            )
 
     def __str__(self) -> str:
         return f"{self.variant_id}@{self.location_id}: {self.qty_on_hand}"
@@ -122,10 +101,18 @@ class OnHandRecord(WorkspaceScopedModel):
         verbose_name_plural = _("On-Hand Records")
         ordering = ["variant", "location"]
         constraints = [
+            # One row per key; an empty batch, serial unit or owner party
+            # equals another empty one. Ids start at 1.
             models.UniqueConstraint(
-                fields=["workspace", "variant", "location", "batch", "serial_unit", "owner_type", "owner_party"],
+                F("workspace"), F("variant"), F("location"),
+                Coalesce("batch", Value(0), output_field=models.BigIntegerField()),
+                Coalesce("serial_unit", Value(0), output_field=models.BigIntegerField()),
+                F("owner_type"),
+                Coalesce("owner_party", Value(0), output_field=models.BigIntegerField()),
                 name="uniq_onhandrecord_key",
             ),
+            # A serial unit is in one place.
+            models.UniqueConstraint(fields=["serial_unit"], name="uniq_onhandrecord_serial_unit"),
         ]
         indexes = [
             models.Index(fields=["workspace", "variant", "location"], name="idx_onhandrecord_var_loc"),

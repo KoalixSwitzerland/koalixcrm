@@ -19,6 +19,7 @@ from koalixcrm.products.models.product_attribute_reference import (
 )
 from koalixcrm.products.models.product_attribute_string import ProductAttributeString
 from koalixcrm.products.services.attribute_validation import enforce_attribute_rules
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 
 
 class AttributeRuleEnforcementMixin:
@@ -41,7 +42,7 @@ class AttributeRuleEnforcementMixin:
         return attrs
 
 
-class ProductAttributeStringJSONSerializer(AttributeRuleEnforcementMixin, serializers.ModelSerializer):
+class ProductAttributeStringJSONSerializer(AttributeRuleEnforcementMixin, StrictModelSerializer):
     class Meta:
         model = ProductAttributeString
         fields = (
@@ -50,7 +51,7 @@ class ProductAttributeStringJSONSerializer(AttributeRuleEnforcementMixin, serial
         )
 
 
-class ProductAttributeIntJSONSerializer(AttributeRuleEnforcementMixin, serializers.ModelSerializer):
+class ProductAttributeIntJSONSerializer(AttributeRuleEnforcementMixin, StrictModelSerializer):
     class Meta:
         model = ProductAttributeInt
         fields = (
@@ -59,7 +60,7 @@ class ProductAttributeIntJSONSerializer(AttributeRuleEnforcementMixin, serialize
         )
 
 
-class ProductAttributeDecimalJSONSerializer(AttributeRuleEnforcementMixin, serializers.ModelSerializer):
+class ProductAttributeDecimalJSONSerializer(AttributeRuleEnforcementMixin, StrictModelSerializer):
     class Meta:
         model = ProductAttributeDecimal
         fields = (
@@ -68,7 +69,7 @@ class ProductAttributeDecimalJSONSerializer(AttributeRuleEnforcementMixin, seria
         )
 
 
-class ProductAttributeBoolJSONSerializer(AttributeRuleEnforcementMixin, serializers.ModelSerializer):
+class ProductAttributeBoolJSONSerializer(AttributeRuleEnforcementMixin, StrictModelSerializer):
     class Meta:
         model = ProductAttributeBool
         fields = (
@@ -77,7 +78,7 @@ class ProductAttributeBoolJSONSerializer(AttributeRuleEnforcementMixin, serializ
         )
 
 
-class ProductAttributeEnumJSONSerializer(AttributeRuleEnforcementMixin, serializers.ModelSerializer):
+class ProductAttributeEnumJSONSerializer(AttributeRuleEnforcementMixin, StrictModelSerializer):
     class Meta:
         model = ProductAttributeEnum
         fields = (
@@ -96,7 +97,7 @@ class ProductAttributeEnumJSONSerializer(AttributeRuleEnforcementMixin, serializ
         return super().validate(attrs)
 
 
-class ProductAttributeReferenceJSONSerializer(AttributeRuleEnforcementMixin, serializers.ModelSerializer):
+class ProductAttributeReferenceJSONSerializer(AttributeRuleEnforcementMixin, StrictModelSerializer):
     class Meta:
         model = ProductAttributeReference
         fields = (

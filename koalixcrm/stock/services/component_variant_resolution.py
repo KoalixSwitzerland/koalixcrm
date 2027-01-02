@@ -52,5 +52,8 @@ def resolve_component_variant(
     raise ComponentVariantResolutionError(
         _("Cannot resolve a ProductVariant for BomItem %(bom_item)s: no explicit variant given, "
           "no default_component_variant set, and the component Product does not have exactly "
-          "one ProductVariant.") % {"bom_item": bom_item.pk}
+          "one ProductVariant. Variants to choose from: %(variants)s.")
+        % {"bom_item": bom_item.pk,
+           "variants": ", ".join(ProductVariant.objects.filter(product_id=bom_item.component_product_id)
+                                 .order_by("sku").values_list("sku", flat=True)) or "-"}
     )

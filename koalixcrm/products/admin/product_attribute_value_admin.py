@@ -7,6 +7,7 @@ is a first-class UI" stance."""
 from __future__ import annotations
 
 from django.contrib import admin
+from django.forms.models import BaseInlineFormSet
 
 from koalixcrm.core.admin.workspace_scoped_admin import WorkspaceScopedModelAdmin
 from koalixcrm.products.models.product_attribute_bool import ProductAttributeBool
@@ -17,39 +18,72 @@ from koalixcrm.products.models.product_attribute_reference import (
     ProductAttributeReference,
 )
 from koalixcrm.products.models.product_attribute_string import ProductAttributeString
+from koalixcrm.products.services.attribute_value_rules import second_value_message
+
+
+class AttributeValueFormSet(BaseInlineFormSet):
+    """Compares the product values of one form with each other; each one is
+    compared with the other stored values by its model."""
+
+    def _construct_form(self, i, **kwargs):
+        form = super()._construct_form(i, **kwargs)
+        form.instance.same_form_rows = [row.pk for row in self.get_queryset()]
+        return form
+
+    def clean(self):
+        super().clean()
+        first = {}
+        for form in self.forms:
+            row = form.instance
+            if form.errors or (self.can_delete and self._should_delete_form(form)):
+                continue
+            if (row.pk is None and not form.has_changed()) or row.variant_id is not None:
+                continue
+            if row.attribute_definition.is_multivalued:
+                continue
+            other = first.setdefault(row.attribute_definition_id, form)
+            # Stored values that are not changed stay.
+            if other is not form and (form.has_changed() or other.has_changed()):
+                form.add_error('attribute_definition', second_value_message())
 
 
 class ProductAttributeStringInlineAdmin(admin.TabularInline):
+    formset = AttributeValueFormSet
     model = ProductAttributeString
     extra = 0
     fields = ('variant', 'attribute_definition', 'value')
 
 
 class ProductAttributeIntInlineAdmin(admin.TabularInline):
+    formset = AttributeValueFormSet
     model = ProductAttributeInt
     extra = 0
     fields = ('variant', 'attribute_definition', 'value')
 
 
 class ProductAttributeDecimalInlineAdmin(admin.TabularInline):
+    formset = AttributeValueFormSet
     model = ProductAttributeDecimal
     extra = 0
     fields = ('variant', 'attribute_definition', 'value', 'unit')
 
 
 class ProductAttributeBoolInlineAdmin(admin.TabularInline):
+    formset = AttributeValueFormSet
     model = ProductAttributeBool
     extra = 0
     fields = ('variant', 'attribute_definition', 'value')
 
 
 class ProductAttributeEnumInlineAdmin(admin.TabularInline):
+    formset = AttributeValueFormSet
     model = ProductAttributeEnum
     extra = 0
     fields = ('variant', 'attribute_definition', 'value')
 
 
 class ProductAttributeReferenceInlineAdmin(admin.TabularInline):
+    formset = AttributeValueFormSet
     model = ProductAttributeReference
     extra = 0
     fields = ('variant', 'attribute_definition', 'content_type', 'object_id')

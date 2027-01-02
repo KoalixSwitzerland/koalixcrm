@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 from koalixcrm.stock.models.choices import ReservationKind, ReservationLifecycleStatus
 from koalixcrm.stock.models.rental_assignment import RentalAssignment
 
 
-class RentalAssignmentJSONSerializer(serializers.ModelSerializer):
+class RentalAssignmentJSONSerializer(StrictModelSerializer):
     class Meta:
         model = RentalAssignment
         fields = ('id',
@@ -30,9 +31,9 @@ class RentalAssignmentJSONSerializer(serializers.ModelSerializer):
         reservation = attrs.get('reservation') or (self.instance.reservation if self.instance else None)
         if reservation is not None:
             if reservation.kind != ReservationKind.RENTAL:
-                raise serializers.ValidationError("reservation must have kind = RENTAL.")
+                raise serializers.ValidationError({'reservation': ['reservation must have kind = RENTAL.']})
             if reservation.status != ReservationLifecycleStatus.FULFILLED:
-                raise serializers.ValidationError(
+                raise serializers.ValidationError({'reservation': [
                     "reservation must be FULFILLED before a RentalAssignment can reference it."
-                )
+                ]})
         return attrs

@@ -107,6 +107,19 @@ class GoodsReceiptWorkflowTest(TestCase):
             goods_receipt_workflow.complete(self.goods_receipt)
 
     @pytest.mark.back_end_tests
+    def test_a_receipt_read_before_it_was_completed_is_not_booked_again(self):
+        goods_receipt_workflow.start(self.goods_receipt)
+        StandardGoodsReceiptLineFactory(
+            workspace=self.workspace, goods_receipt=self.goods_receipt, variant=self.variant,
+            uom=self.uom, expected_qty=Decimal("10"), received_qty=Decimal("10"), target_location=self.location)
+        read_before = type(self.goods_receipt).objects.get(pk=self.goods_receipt.pk)
+        goods_receipt_workflow.complete(self.goods_receipt)
+
+        with self.assertRaises(ValidationError):
+            goods_receipt_workflow.complete(read_before)
+        self.assertEqual(StockMovement.objects.filter(variant=self.variant).count(), 1)
+
+    @pytest.mark.back_end_tests
     def test_ingest_creates_draft_receipt_with_lines(self):
         goods_receipt = goods_receipt_workflow.ingest(
             workspace=self.workspace,

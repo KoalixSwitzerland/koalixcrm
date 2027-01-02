@@ -43,22 +43,6 @@ class ProductPriceKeyedToVariantTest(TestCase):
         self.assertEqual(small.prices.get().price.__str__(), "2.50")
         self.assertEqual(large.prices.get().price.__str__(), "4.50")
 
-    @pytest.mark.back_end_tests
-    def test_product_get_price_aggregates_across_variants(self):
-        """`Product.get_price` is a compatibility shim over
-        `variant__product` — used by `contracts.Calculations`, which is not
-        yet variant-aware."""
-        product = StandardProductTypeFactory.create()
-        variant = StandardProductVariantFactory.create(product=product, sku="SKU-AGG")
-        unit = StandardUnitFactory.create()
-        currency = StandardCurrencyFactory.create()
-        StandardPriceFactory.create(
-            variant=variant, price="9.99", unit=unit, currency=currency,
-            party_group=None, valid_from=None, valid_until=None,
-        )
-        price = product.get_price(datetime.date(2024, 1, 1), unit, None, currency)
-        self.assertEqual(str(price), "9.99")
-
 
 class PriceListTest(TestCase):
     @pytest.mark.back_end_tests

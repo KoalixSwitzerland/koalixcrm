@@ -15,6 +15,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.rejected_writes import RejectedWritesViewSetMixin
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 from koalixcrm.stock.models.serial_unit import SerialUnit
 from koalixcrm.stock.serializers.serial_unit_serializer import SerialUnitJSONSerializer
@@ -22,7 +23,7 @@ from koalixcrm.stock.serializers.stock_movement_serializer import StockMovementJ
 from koalixcrm.stock.services import lifecycle_history
 
 
-class SerialUnitViewSet(WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class SerialUnitViewSet(RejectedWritesViewSetMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = SerialUnitJSONSerializer
     queryset = SerialUnit.objects.all()
 

@@ -450,6 +450,60 @@ holds for superusers too; REST answers 409. Correct a booked invoice with a cred
 document cannot be changed or deleted, and no booking can be given such a reference by hand. The booking list on
 the page of a period is read only.
 
+### Products and variants
+
+The upgrade gives every product exactly one variant. Its SKU is the product number, or `PRODUCT-<id>` for a
+product without one; if that SKU is taken in the workspace, `-2`, `-3` and so on is appended. Prices and document
+positions of the product point to this variant, on booked documents too; no amount of a position or document is
+changed. Product numbers are not changed.
+
+1.14 did not require product numbers to be unique. The output of `migrate` lists every product that shares its
+number with another one:
+
+```text
+Duplicate product number: workspace 1, product 12, number 'A-100', SKU 'A-100-2'
+```
+
+The output also lists every GTIN that was emptied because it was invalid or used twice; enter the right one on
+the variant. Keep this output. Afterwards, decide for each listed number which product keeps it and give the
+others a new one; adjust the SKU of their variant if it should follow the number. Until then these products stay
+saveable, but no further product can take the number.
+
+**Positions.** A document position with a product also names one variant of it (`variant`). The only variant of
+a product is set by itself; where a product has several, REST and the admin ask for one. Documents created from
+another document keep the variant.
+
+**Prices.** A price belongs to a variant, and a position is priced with the prices of its variant only; a variant
+without a price gets none from another variant. A price of a price list applies to a document only when the list
+has a customer segment the customer is a member of and no channel; all such lists count together, and within them
+the lowest price applies. Without a fitting list price the price without a price list applies. Customer group
+factors work as before.
+
+A new or changed price is refused when it is negative, ends before it starts, or is valid on a day on which
+another price of the same variant, price list, party group, unit and currency is valid. Prices taken over from
+1.14 that break these rules stay and keep working until you change them; then they have to satisfy the rules, so
+end one of two overlapping prices before you edit the other.
+
+Product families are new in 2.0.0. An installation that ran a development version and has two families of one
+name in a workspace finds the second one renamed to `<name> (2)`; `migrate` lists it.
+
+### Stock
+
+Stock is new in 2.0.0: a 1.14 database has no stock rows and nothing is to do. An installation that ran a
+development version before the release has them, and `migrate` brings them to the movement rules:
+
+- A movement gets a positive quantity, its unit and `qty_base`. An adjustment keeps one location: the
+  destination for a positive quantity, the source for a negative one. A movement with quantity 0 becomes one
+  without quantity. Quantities are not converted; on-hand records and balances get the base unit of the product.
+- On-hand records of the same variant, location, batch, serial unit and owner are merged and their quantities
+  added.
+- A reversal reference is removed from a movement that is not the exact mirror of the reversed one, or is its
+  second reversal.
+- `migrate` stops and lists the records when a serial unit is recorded in several places. Nothing of the stock
+  data is changed then. Keep the right record, delete the others in the database and run `migrate` again.
+
+The output lists every changed unit, merged record and removed reference. Keep it.
+
 ## Verify the upgrade
 
 1. The log of the last `sync_split_migrations` run states

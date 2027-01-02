@@ -164,6 +164,13 @@ def build():
             product_type=product_types[index], factor="%d.5" % (index + 1),
         )
 
+    # 1.14 allows a product number twice; this product has no price.
+    ProductType.objects.create(
+        title="Produkt Doppelnummer", description="Ohne Preis", product_type_identifier="P-001",
+        default_unit=kg, tax=tax, date_of_creation=CREATED, last_modification=MODIFIED, last_modified_by=staff,
+        accounting_product_category=category,
+    )
+
     quote_templates = [
         StandardQuoteTemplateFactory(title="Offertvorlage %d (Größe)" % index) for index in range(3)
     ]

@@ -1,13 +1,11 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from rest_framework import serializers
-
 from koalixcrm.products.models.attribute_group import AttributeGroup
-from koalixcrm.products.serializers.unique_key import UniqueKeyInWorkspaceMixin
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 
 
-class AttributeGroupJSONSerializer(UniqueKeyInWorkspaceMixin, serializers.ModelSerializer):
+class AttributeGroupJSONSerializer(StrictModelSerializer):
     class Meta:
         model = AttributeGroup
         fields = ('id', 'workspace', 'scope', 'key', 'name', 'description')

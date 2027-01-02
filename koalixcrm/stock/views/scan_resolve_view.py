@@ -69,9 +69,9 @@ class ScanResolveView(APIView):
         return None
 
     def post(self, request, workspace_id=None):
-        code = request.data.get('code')
-        if not code:
-            return Response({"detail": "'code' is required."}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = ScanResolveRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        code = serializer.validated_data['code']
 
         workspace = self._resolve_workspace(request, workspace_id)
         if workspace is None:

@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from rest_framework import serializers
-
 from koalixcrm.products.models.product_classification import ProductClassification
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 
 
-class ProductClassificationJSONSerializer(serializers.ModelSerializer):
+class ProductClassificationJSONSerializer(StrictModelSerializer):
     class Meta:
         model = ProductClassification
         fields = ('id', 'product', 'classification_node', 'date_of_creation')

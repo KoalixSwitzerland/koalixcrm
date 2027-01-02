@@ -8,11 +8,17 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from koalixcrm.contacts.models.party import Party
+from koalixcrm.core.models.unit import Unit
+from koalixcrm.products.models.product_variant import ProductVariant
+from koalixcrm.shared.rejected_writes import StrictInputMixin, StrictModelSerializer
+from koalixcrm.stock.models.batch import Batch
 from koalixcrm.stock.models.goods_receipt import GoodsReceipt
 from koalixcrm.stock.models.goods_receipt_line import GoodsReceiptLine
+from koalixcrm.stock.models.location import Location
 
 
-class GoodsReceiptLineJSONSerializer(serializers.ModelSerializer):
+class GoodsReceiptLineJSONSerializer(StrictModelSerializer):
     class Meta:
         model = GoodsReceiptLine
         fields = ('id',
@@ -30,7 +36,7 @@ class GoodsReceiptLineJSONSerializer(serializers.ModelSerializer):
         read_only_fields = ('line_status', 'posted_movement')
 
 
-class GoodsReceiptJSONSerializer(serializers.ModelSerializer):
+class GoodsReceiptJSONSerializer(StrictModelSerializer):
     lines = GoodsReceiptLineJSONSerializer(many=True, read_only=True)
 
     class Meta:
@@ -47,19 +53,20 @@ class GoodsReceiptJSONSerializer(serializers.ModelSerializer):
         read_only_fields = ('status', 'created_at', 'created_by')
 
 
-class GoodsReceiptIngestLineSerializer(serializers.Serializer):
-    variant = serializers.IntegerField()
+class GoodsReceiptIngestLineSerializer(StrictInputMixin, serializers.Serializer):
+    variant = serializers.PrimaryKeyRelatedField(queryset=ProductVariant.objects)
     expected_qty = serializers.DecimalField(max_digits=18, decimal_places=4)
-    uom = serializers.IntegerField(required=False, allow_null=True)
-    batch = serializers.IntegerField(required=False, allow_null=True)
-    target_location = serializers.IntegerField(required=False, allow_null=True)
+    uom = serializers.PrimaryKeyRelatedField(queryset=Unit.objects, required=False, allow_null=True)
+    batch = serializers.PrimaryKeyRelatedField(queryset=Batch.objects, required=False, allow_null=True)
+    target_location = serializers.PrimaryKeyRelatedField(
+        queryset=Location.objects, required=False, allow_null=True)
 
 
-class GoodsReceiptIngestSerializer(serializers.Serializer):
+class GoodsReceiptIngestSerializer(StrictInputMixin, serializers.Serializer):
     """`POST .../goods-receipts/ingest/` input shape (ADR-0017 §Ingestion):
     a structured JSON payload; OCR/EDI adapters produce this externally."""
 
-    supplier_party = serializers.IntegerField()
+    supplier_party = serializers.PrimaryKeyRelatedField(queryset=Party.objects)
     external_doc_ref = serializers.CharField(required=False, allow_null=True, allow_blank=True)
     received_at = serializers.DateTimeField(required=False)
     notes = serializers.CharField(required=False, allow_null=True, allow_blank=True)

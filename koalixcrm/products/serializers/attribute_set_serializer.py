@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from rest_framework import serializers
-
 from koalixcrm.products.models.attribute_set import AttributeSet, AttributeSetGroup
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 
 
-class AttributeSetJSONSerializer(serializers.ModelSerializer):
+class AttributeSetJSONSerializer(StrictModelSerializer):
     class Meta:
         model = AttributeSet
         fields = (
@@ -15,7 +14,7 @@ class AttributeSetJSONSerializer(serializers.ModelSerializer):
         )
 
 
-class AttributeSetGroupJSONSerializer(serializers.ModelSerializer):
+class AttributeSetGroupJSONSerializer(StrictModelSerializer):
     class Meta:
         model = AttributeSetGroup
         fields = ('id', 'attribute_set', 'attribute_group', 'order')

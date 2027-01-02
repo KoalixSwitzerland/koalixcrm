@@ -13,12 +13,14 @@ A, nullable `variant_id`) are implemented; it is not itself an EAV table.
 """
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils.translation import gettext as _
 
 from koalixcrm.core.models.workspace_scoped import WorkspaceScopedModel
 from koalixcrm.products.models.choices import TrackingMode
+from koalixcrm.products.services.gtin import normalize_gtin
 from koalixcrm.products.services.product_kind_policy import check_tracking_mode
 
 
@@ -68,8 +70,47 @@ class ProductVariant(WorkspaceScopedModel):
 
     def clean(self) -> None:
         super().clean()
-        # ADR-0019: tracking_mode must be NONE for kind = SERVICE.
-        check_tracking_mode(self.product.kind, self.tracking_mode)
+        errors = {}
+        if self._is_moved_to_another_product():
+            errors["product"] = _("The product of a variant cannot be changed.")
+        try:
+            self.gtin = normalize_gtin(self.gtin)
+        except ValidationError as error:
+            errors["gtin"] = error.messages
+        try:
+            # A service is not tracked.
+            check_tracking_mode(self.product.kind, self.tracking_mode)
+        except ValidationError as error:
+            errors["tracking_mode"] = error.messages
+        if self.pk is not None and "tracking_mode" not in errors:
+            message = self._tracking_mode_error()
+            if message:
+                errors["tracking_mode"] = message
+        # Checked here, too, so that the message is shown at the field.
+        for name in ("sku", "gtin"):
+            if name not in errors and self._is_taken(name):
+                errors[name] = _("This value is already in use.")
+        if errors:
+            raise ValidationError(errors)
+
+    def _tracking_mode_error(self) -> str | None:
+        # Imported here: the lock helpers use this model.
+        from koalixcrm.products.services.field_locks import tracking_mode_error
+
+        stored = type(self)._base_manager.filter(pk=self.pk).values_list("tracking_mode", flat=True).first()
+        return tracking_mode_error(self, stored, self.tracking_mode)
+
+    def _is_moved_to_another_product(self) -> bool:
+        if self.pk is None:
+            return False
+        return type(self)._base_manager.filter(pk=self.pk).exclude(product_id=self.product_id).exists()
+
+    def _is_taken(self, name: str) -> bool:
+        value = getattr(self, name)
+        if not value or self.workspace_id is None:
+            return False
+        rows = type(self)._base_manager.filter(workspace_id=self.workspace_id, **{name: value})
+        return rows.exclude(pk=self.pk).exists()
 
     def __str__(self) -> str:
         return self.sku
@@ -80,3 +121,7 @@ class ProductVariant(WorkspaceScopedModel):
         verbose_name = _("Product Variant")
         verbose_name_plural = _("Product Variants")
         ordering = ["sku"]
+        constraints = [
+            models.UniqueConstraint(fields=["workspace", "sku"], name="productvariant_unique_sku"),
+            models.UniqueConstraint(fields=["workspace", "gtin"], name="productvariant_unique_gtin"),
+        ]

@@ -57,7 +57,8 @@ def test_recompute_refuses_a_foreign_bill_of_materials(client, own, foreign):
 
     response = client.post(url, {'bill_of_materials': foreign['BillOfMaterials'].pk}, format='json')
 
-    assert response.status_code == 404, response.content[:300]
+    assert response.status_code == 400, response.content[:300]
+    assert 'bill_of_materials' in response.json()
 
 
 @pytest.mark.parametrize('value', ['abc', ['1'], {}])

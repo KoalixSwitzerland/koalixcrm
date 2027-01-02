@@ -5,11 +5,12 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 from koalixcrm.stock.models.choices import ReservationKind
 from koalixcrm.stock.models.stock_reservation import StockReservation
 
 
-class StockReservationJSONSerializer(serializers.ModelSerializer):
+class StockReservationJSONSerializer(StrictModelSerializer):
     class Meta:
         model = StockReservation
         fields = ('id',
@@ -39,9 +40,7 @@ class StockReservationJSONSerializer(serializers.ModelSerializer):
             self.instance.serial_unit if self.instance else None
         )
         if kind in (ReservationKind.RENTAL, ReservationKind.PROJECT_HOLD) and serial_unit is None:
-            raise serializers.ValidationError(
-                f"kind={kind} requires serial_unit to be set."
-            )
+            raise serializers.ValidationError({'serial_unit': [f"kind={kind} requires serial_unit to be set."]})
         rental_start = attrs.get('rental_start') if 'rental_start' in attrs else (
             self.instance.rental_start if self.instance else None
         )
@@ -49,5 +48,5 @@ class StockReservationJSONSerializer(serializers.ModelSerializer):
             self.instance.rental_end if self.instance else None
         )
         if rental_start is not None and rental_end is not None and rental_start >= rental_end:
-            raise serializers.ValidationError("rental_start must be strictly before rental_end.")
+            raise serializers.ValidationError({'rental_end': ['rental_start must be strictly before rental_end.']})
         return attrs

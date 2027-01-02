@@ -18,6 +18,7 @@ class CommercialDocumentPosition(BaseModel):
         self.description = None
         self.discount = None
         self.product_type = None
+        self.variant = None
         self.unit = None
         self.sent_on = None
         self.overwrite_product_price = None

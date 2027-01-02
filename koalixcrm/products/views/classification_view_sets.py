@@ -10,13 +10,14 @@ from koalixcrm.products.serializers.classification_serializer import (
     ClassificationNodeJSONSerializer,
 )
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.rejected_writes import RejectedWritesViewSetMixin
 
 
-class ClassificationViewSet(BaseModelViewSet):
+class ClassificationViewSet(RejectedWritesViewSetMixin, BaseModelViewSet):
     serializer_class = ClassificationJSONSerializer
     queryset = Classification.objects.all()
 
 
-class ClassificationNodeViewSet(BaseModelViewSet):
+class ClassificationNodeViewSet(RejectedWritesViewSetMixin, BaseModelViewSet):
     serializer_class = ClassificationNodeJSONSerializer
     queryset = ClassificationNode.objects.all()

@@ -14,9 +14,10 @@ from koalixcrm.products.models.product_supply import ProductSupply
 from koalixcrm.products.services.product_supply_validation import (
     validate_supplier_role,
 )
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 
 
-class ProductSupplyJSONSerializer(serializers.ModelSerializer):
+class ProductSupplyJSONSerializer(StrictModelSerializer):
     class Meta:
         model = ProductSupply
         fields = ('id', 'product', 'supplier', 'supplier_sku', 'lead_time_days',
@@ -28,5 +29,5 @@ class ProductSupplyJSONSerializer(serializers.ModelSerializer):
             try:
                 validate_supplier_role(supplier)
             except DjangoValidationError as exc:
-                raise serializers.ValidationError(exc.messages) from exc
+                raise serializers.ValidationError({'supplier': exc.messages}) from exc
         return attrs

@@ -12,6 +12,8 @@ from typing import Any, Mapping
 from django.db.models import Model, Q, QuerySet
 from django.utils.translation import gettext_lazy as _
 
+from koalixcrm.shared.governance import is_shared
+
 #: ``(content type field, id field)`` pairs that form a generic reference.
 _GENERIC_REFERENCES = (('content_type', 'object_id'), ('document_type', 'document_id'))
 
@@ -45,10 +47,13 @@ def _is_usable_nested(model: type[Model], name: str, value: Mapping, workspace: 
 
 
 def _is_usable_target(content_type: Any, object_id: Any, workspace: Any) -> bool:
-    """A generic reference: only rows that can be told apart by workspace."""
+    """A generic reference: rows that can be told apart by workspace, and
+    shared master data."""
     target = content_type.model_class()
-    if target is None or not has_workspace_field(target):
+    if target is None:
         return False
+    if not has_workspace_field(target):
+        return is_shared(target) and target._base_manager.filter(pk=object_id).exists()
     row = target._base_manager.filter(pk=object_id).first()
     return row is not None and not _is_foreign(row, workspace)
 

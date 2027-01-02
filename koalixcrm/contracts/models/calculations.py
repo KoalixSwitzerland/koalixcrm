@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils.translation import gettext as _
 
@@ -12,6 +13,7 @@ from koalixcrm.contracts.booked import claim_and_ask
 from koalixcrm.contracts.models.commercial_document_position import (
     CommercialDocumentPosition,
 )
+from koalixcrm.contracts.position_variant import variant_for
 from koalixcrm.core.exceptions import RecordLocked
 
 if TYPE_CHECKING:
@@ -84,17 +86,28 @@ class Calculations:
         party: Any,
         currency: Currency,
     ) -> Decimal:
-        """Compute the position price. Requires either (a) a product type that
-        can answer `get_price(...)`, or (b) `overwrite_product_price=True` with
-        `position_price_per_unit` set. The second shape is also used when the
+        """Compute the position price. Requires either (a) a product type with a
+        price for the variant of the position, or (b) `overwrite_product_price=True`
+        with `position_price_per_unit` set. The second shape is also used when the
         `products` app is not installed."""
 
         if position.product_type_id is None or position.overwrite_product_price:
             if position.position_price_per_unit is None:
                 raise CommercialDocumentPosition.NoPriceFound
         else:
-            position.position_price_per_unit = position.product_type.get_price(
-                pricing_date, position.unit, party, currency
+            # The products app is optional.
+            from koalixcrm.products.services.price_resolution import resolve_price
+
+            try:
+                # A position written without a variant gets the only one there is.
+                position.variant = variant_for(position.product_type, position.variant,
+                                               position.product_type_id, position.variant_id)
+            except ValidationError as error:
+                raise CommercialDocumentPosition.NoPriceFound(
+                    _("Position %(number)s: %(reason)s") % {
+                        "number": position.position_number, "reason": " ".join(error.messages)}) from error
+            position.position_price_per_unit = resolve_price(
+                position.variant, pricing_date, position.unit, party, currency
             )
         position.last_calculated_price = Calculations.position_net(position)
         position.last_pricing_date = pricing_date

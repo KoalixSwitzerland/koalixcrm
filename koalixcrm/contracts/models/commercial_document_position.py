@@ -29,6 +29,12 @@ class Position(models.Model):
                                      verbose_name=_("Product"),
                                      blank=True,
                                      null=True)
+    variant = models.ForeignKey("products.ProductVariant",
+                                on_delete=models.PROTECT,
+                                verbose_name=_("Product Variant"),
+                                related_name="+",
+                                blank=True,
+                                null=True)
     unit = models.ForeignKey("core.Unit",
                              on_delete=models.PROTECT,
                              verbose_name=_("Unit"),
@@ -143,6 +149,7 @@ class CommercialDocumentPosition(WorkspaceScopedModel, Position):
         used within the create invoice, quotation, reminder,... functions"""
 
         self.product_type = calling_model.product_type
+        self.variant = calling_model.variant
         self.position_number = calling_model.position_number
         self.quantity = calling_model.quantity
         self.description = calling_model.description
@@ -165,4 +172,6 @@ class CommercialDocumentPosition(WorkspaceScopedModel, Position):
 
     class NoPriceFound(Exception):
         def __str__(self) -> str:
+            if self.args:
+                return str(self.args[0])
             return _("There is no Price set for the commercial document position")

@@ -7,14 +7,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.core.exceptions import ObjectDoesNotExist
-from django.core.exceptions import ValidationError as DjangoValidationError
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
 from koalixcrm.shared.delete_protection import CompletedProcessProtectionMixin
+from koalixcrm.shared.rejected_writes import RejectedWritesViewSetMixin
 from koalixcrm.shared.workspace_scoped_view_set import WorkspaceScopedViewSetMixin
 from koalixcrm.stock.models.goods_receipt import GoodsReceipt
 from koalixcrm.stock.serializers.goods_receipt_serializer import (
@@ -24,7 +24,8 @@ from koalixcrm.stock.serializers.goods_receipt_serializer import (
 from koalixcrm.stock.services import goods_receipt_workflow
 
 
-class GoodsReceiptViewSet(CompletedProcessProtectionMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
+class GoodsReceiptViewSet(
+        CompletedProcessProtectionMixin, RejectedWritesViewSetMixin, WorkspaceScopedViewSetMixin, BaseModelViewSet):
     serializer_class = GoodsReceiptJSONSerializer
     queryset = GoodsReceipt.objects.all()
     action_permissions = {
@@ -40,76 +41,51 @@ class GoodsReceiptViewSet(CompletedProcessProtectionMixin, WorkspaceScopedViewSe
             values['created_by'] = self.request.user
         return values
 
+    input_serializers = {'ingest': GoodsReceiptIngestSerializer}
+
+    @extend_schema(request=None)
     @action(detail=True, methods=['post'])
     def start(self, request, pk=None, **kwargs: Any):
         goods_receipt = self.get_object()
-        try:
-            goods_receipt_workflow.start(goods_receipt)
-        except DjangoValidationError as exc:
-            return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+        self.action_input()
+        goods_receipt_workflow.start(goods_receipt)
         return Response(self.get_serializer(goods_receipt).data)
 
+    @extend_schema(request=None)
     @action(detail=True, methods=['post'])
     def complete(self, request, pk=None, **kwargs: Any):
         goods_receipt = self.get_object()
-        try:
-            goods_receipt_workflow.complete(goods_receipt, created_by=request.user)
-        except DjangoValidationError as exc:
-            return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+        self.action_input()
+        goods_receipt_workflow.complete(goods_receipt, created_by=request.user)
         return Response(self.get_serializer(goods_receipt).data)
 
+    @extend_schema(request=None)
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None, **kwargs: Any):
         goods_receipt = self.get_object()
-        try:
-            goods_receipt_workflow.cancel(goods_receipt)
-        except DjangoValidationError as exc:
-            return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+        self.action_input()
+        goods_receipt_workflow.cancel(goods_receipt)
         return Response(self.get_serializer(goods_receipt).data)
 
+    @extend_schema(request=GoodsReceiptIngestSerializer, responses={201: GoodsReceiptJSONSerializer})
     @action(detail=False, methods=['post'])
     def ingest(self, request, **kwargs: Any):
         """ADR-0017 §Ingestion: `POST .../goods-receipts/ingest/` accepts a
         structured JSON delivery-note payload and creates a DRAFT
         GoodsReceipt with its lines in one call."""
-        from koalixcrm.contacts.models.party import Party
-        from koalixcrm.core.models.unit import Unit
-        from koalixcrm.products.models.product_variant import ProductVariant
-        from koalixcrm.stock.models.batch import Batch
-        from koalixcrm.stock.models.location import Location
-
-        serializer = GoodsReceiptIngestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        active_workspace = self._resolve_workspace()
-        try:
-            supplier_party = Party.objects.get(pk=data['supplier_party'])
-            lines = []
-            for raw_line in data['lines']:
-                lines.append({
-                    "variant": ProductVariant.objects.get(pk=raw_line['variant']),
-                    "expected_qty": raw_line['expected_qty'],
-                    "uom": Unit.objects.get(pk=raw_line['uom']) if raw_line.get('uom') else None,
-                    "batch": Batch.objects.get(pk=raw_line['batch']) if raw_line.get('batch') else None,
-                    "target_location": (
-                        Location.objects.get(pk=raw_line['target_location'])
-                        if raw_line.get('target_location') else None
-                    ),
-                })
-            goods_receipt = goods_receipt_workflow.ingest(
-                workspace=active_workspace,
-                supplier_party=supplier_party,
-                lines=lines,
-                external_doc_ref=data.get('external_doc_ref'),
-                received_at=data.get('received_at'),
-                notes=data.get('notes'),
-                created_by=request.user,
-            )
-        except ObjectDoesNotExist as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        except DjangoValidationError as exc:
-            return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+        data = self.action_input()
+        goods_receipt = goods_receipt_workflow.ingest(
+            workspace=self._resolve_workspace(),
+            supplier_party=data['supplier_party'],
+            lines=[
+                {name: line.get(name) for name in ('variant', 'expected_qty', 'uom', 'batch', 'target_location')}
+                for line in data['lines']
+            ],
+            external_doc_ref=data.get('external_doc_ref'),
+            received_at=data.get('received_at'),
+            notes=data.get('notes'),
+            created_by=request.user,
+        )
         return Response(
             GoodsReceiptJSONSerializer(goods_receipt).data, status=status.HTTP_201_CREATED,
         )

@@ -7,6 +7,7 @@ channel or customer segment; a `ProductPrice` without a `price_list` FK is
 the workspace-wide default price (three-level price precedence)."""
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext as _
 
@@ -28,6 +29,15 @@ class ProductPrice(Price):
                                    related_name="prices",
                                    null=True,
                                    blank=True)
+
+    def clean(self) -> None:
+        super().clean()
+        # The services import the models.
+        from koalixcrm.products.services.price_rules import price_errors
+
+        errors = price_errors(self, getattr(self, "same_form_prices", ()))
+        if errors:
+            raise ValidationError(errors)
 
     def __str__(self) -> str:
         return str(self.price) + " " + str(self.currency.short_name)

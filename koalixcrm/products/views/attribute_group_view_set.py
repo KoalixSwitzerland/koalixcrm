@@ -7,9 +7,10 @@ from koalixcrm.products.serializers.attribute_group_serializer import (
     AttributeGroupJSONSerializer,
 )
 from koalixcrm.shared.base_model_view_set import BaseModelViewSet
+from koalixcrm.shared.rejected_writes import RejectedWritesViewSetMixin
 from koalixcrm.shared.workspace_scoped_view_set import OwnOrSharedViewSetMixin
 
 
-class AttributeGroupViewSet(OwnOrSharedViewSetMixin, BaseModelViewSet):
+class AttributeGroupViewSet(RejectedWritesViewSetMixin, OwnOrSharedViewSetMixin, BaseModelViewSet):
     serializer_class = AttributeGroupJSONSerializer
     queryset = AttributeGroup.objects.all()

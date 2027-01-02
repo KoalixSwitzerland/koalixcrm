@@ -17,6 +17,8 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
+from koalixcrm.products.services.price_rules import lock_variants
+from koalixcrm.shared.write_transaction import write_transaction
 from koalixcrm.stock.models.choices import GoodsReceiptLineStatus, GoodsReceiptStatus
 
 if TYPE_CHECKING:
@@ -57,7 +59,6 @@ def confirm_line(line: "GoodsReceiptLine", *, received_qty=None) -> "GoodsReceip
     return line
 
 
-@transaction.atomic
 def complete(goods_receipt: "GoodsReceipt", *, occurred_at=None, created_by: "User | None" = None,
             auto_suggest_location: bool = True) -> "GoodsReceipt":
     """IN_PROGRESS -> COMPLETED: posts one `receiving` StockMovement per
@@ -66,49 +67,54 @@ def complete(goods_receipt: "GoodsReceipt", *, occurred_at=None, created_by: "Us
     from koalixcrm.stock.services import putaway
     from koalixcrm.stock.services.movement_posting import post_movement
 
-    if goods_receipt.status != GoodsReceiptStatus.IN_PROGRESS:
-        raise ValidationError(
-            _("Only an IN_PROGRESS GoodsReceipt can be completed.")
-        )
-
-    occurred_at = occurred_at or timezone.now()
-
-    for line in goods_receipt.lines.select_related("variant", "target_location", "batch", "uom").all():
-        if line.received_qty <= 0:
-            continue
-
-        target_location = line.target_location
-        if target_location is None and auto_suggest_location:
-            target_location = putaway.suggest_location(workspace=goods_receipt.workspace, variant=line.variant)
-        if target_location is None:
+    variant_ids = list(goods_receipt.lines.filter(received_qty__gt=0).values_list("variant_id", flat=True))
+    with transaction.atomic():
+        # All variants first, in one order; then the state as it is under the lock.
+        lock_variants(variant_ids)
+        goods_receipt.refresh_from_db(fields=["status"])
+        if goods_receipt.status != GoodsReceiptStatus.IN_PROGRESS:
             raise ValidationError(
-                _("GoodsReceiptLine %(line)s has no target_location and no put-away "
-                  "suggestion could be derived; set one before completing.")
-                % {"line": line.pk}
+                _("Only an IN_PROGRESS GoodsReceipt can be completed.")
             )
 
-        movement = post_movement(
-            workspace=goods_receipt.workspace,
-            event_type=EventType.OBJECT_EVENT,
-            business_step=BusinessStep.RECEIVING,
-            occurred_at=occurred_at,
-            variant=line.variant,
-            destination_location=target_location,
-            batch=line.batch,
-            serial_unit=line.serial_unit,
-            qty=line.received_qty,
-            uom=line.uom,
-            document=goods_receipt,
-            created_by=created_by,
-        )
-        line.target_location = target_location
-        line.posted_movement = movement
-        line.save(update_fields=["target_location", "posted_movement"])
+        occurred_at = occurred_at or timezone.now()
 
-    goods_receipt.status = GoodsReceiptStatus.COMPLETED
-    goods_receipt.full_clean()
-    goods_receipt.save()
-    return goods_receipt
+        for line in goods_receipt.lines.select_related("variant", "target_location", "batch", "uom").all():
+            if line.received_qty <= 0:
+                continue
+
+            target_location = line.target_location
+            if target_location is None and auto_suggest_location:
+                target_location = putaway.suggest_location(workspace=goods_receipt.workspace, variant=line.variant)
+            if target_location is None:
+                raise ValidationError(
+                    _("GoodsReceiptLine %(line)s has no target_location and no put-away "
+                      "suggestion could be derived; set one before completing.")
+                    % {"line": line.pk}
+                )
+
+            movement = post_movement(
+                workspace=goods_receipt.workspace,
+                event_type=EventType.OBJECT_EVENT,
+                business_step=BusinessStep.RECEIVING,
+                occurred_at=occurred_at,
+                variant=line.variant,
+                destination_location=target_location,
+                batch=line.batch,
+                serial_unit=line.serial_unit,
+                qty=line.received_qty,
+                uom=line.uom,
+                document=goods_receipt,
+                created_by=created_by,
+            )
+            line.target_location = target_location
+            line.posted_movement = movement
+            line.save(update_fields=["target_location", "posted_movement"])
+
+        goods_receipt.status = GoodsReceiptStatus.COMPLETED
+        goods_receipt.full_clean()
+        goods_receipt.save()
+        return goods_receipt
 
 
 def cancel(goods_receipt: "GoodsReceipt") -> "GoodsReceipt":
@@ -122,7 +128,7 @@ def cancel(goods_receipt: "GoodsReceipt") -> "GoodsReceipt":
     return goods_receipt
 
 
-@transaction.atomic
+@write_transaction()
 def ingest(*, workspace, supplier_party, lines: list[dict], external_doc_ref=None, received_at=None,
           notes=None, created_by: "User | None" = None) -> "GoodsReceipt":
     """`POST /api/.../goods-receipts/ingest/`: builds a DRAFT `GoodsReceipt`

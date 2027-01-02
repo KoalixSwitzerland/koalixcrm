@@ -94,12 +94,30 @@ class StockMovement(WorkspaceScopedModel):
                               decimal_places=4,
                               null=True,
                               blank=True,
-                              help_text=_("Null = quantity-less lifecycle event."))
+                              help_text=_("Greater than zero. Null = quantity-less lifecycle event."))
     uom = models.ForeignKey("core.Unit",
                             on_delete=models.PROTECT,
                             verbose_name=_("Unit of Measure"),
                             null=True,
                             blank=True)
+    qty_base = models.DecimalField(verbose_name=_("Quantity In The Base Unit"),
+                                   max_digits=18,
+                                   decimal_places=4,
+                                   null=True,
+                                   blank=True,
+                                   editable=False,
+                                   help_text=_("Converted when the movement is posted and never again."))
+    unit_cost = models.DecimalField(verbose_name=_("Unit Cost Per Base Unit"),
+                                    max_digits=18,
+                                    decimal_places=4,
+                                    null=True,
+                                    blank=True)
+    cost_currency = models.ForeignKey("core.Currency",
+                                      on_delete=models.PROTECT,
+                                      verbose_name=_("Cost Currency"),
+                                      related_name="+",
+                                      null=True,
+                                      blank=True)
     reason_code = models.ForeignKey("MovementReasonCode",
                                     on_delete=models.PROTECT,
                                     verbose_name=_("Reason Code"),
@@ -144,13 +162,11 @@ class StockMovement(WorkspaceScopedModel):
     def clean(self) -> None:
         super().clean()
         if self.event_type == EventType.AGGREGATION_EVENT and not self.aggregation_group:
-            raise ValidationError(
-                _("aggregation_group is mandatory for event_type = AGGREGATION_EVENT.")
-            )
+            raise ValidationError({"aggregation_group": _(
+                "aggregation_group is mandatory for event_type = AGGREGATION_EVENT.")})
         if self.business_step == BusinessStep.INVENTORYING and self.qty is not None:
-            raise ValidationError(
-                _("business_step = inventorying must carry qty = null (verification-only event).")
-            )
+            raise ValidationError({"qty": _(
+                "business_step = inventorying must carry qty = null (verification-only event).")})
 
     def save(self, *args, **kwargs):
         if self.pk is not None and not self._state.adding:
@@ -177,6 +193,10 @@ class StockMovement(WorkspaceScopedModel):
             models.UniqueConstraint(
                 fields=["workspace", "idempotency_key"],
                 name="uniq_stockmovement_idempotency_key",
+            ),
+            models.UniqueConstraint(
+                fields=["compensates"],
+                name="uniq_stockmovement_compensates",
             ),
         ]
         indexes = [

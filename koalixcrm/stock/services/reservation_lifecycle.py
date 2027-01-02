@@ -30,6 +30,8 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
+from koalixcrm.products.services.price_rules import lock_variants
+from koalixcrm.shared.write_transaction import write_transaction
 from koalixcrm.stock.models.choices import (
     BusinessStep,
     Disposition,
@@ -106,7 +108,7 @@ def _colliding_sent_reservation(reservation: "StockReservation"):
     return qs.order_by("sent_at").first()
 
 
-@transaction.atomic
+@write_transaction()
 def mark_sent(reservation: "StockReservation", *, occurred_at=None) -> "StockReservation":
     """SENT-equivalent: first-SENT-wins (ADR-0010 Amendment OQ-0012). The
     first competing reservation (same `serial_unit`, overlapping window)
@@ -135,7 +137,7 @@ def confirm(reservation: "StockReservation") -> "StockReservation":
 
 
 def cancel(reservation: "StockReservation", *, compensates_movement=None,
-          occurred_at=None, uom=None, created_by=None) -> "StockReservation":
+          occurred_at=None, created_by=None) -> "StockReservation":
     """REJECTED/EXPIRED/CANCELLED-equivalent: release the reservation. If
     `compensates_movement` is given (the original soft-reservation
     `StockMovement`, e.g. the `rental_out`/`disposition=reserved` planning
@@ -144,6 +146,8 @@ def cancel(reservation: "StockReservation", *, compensates_movement=None,
     from koalixcrm.stock.services.movement_posting import post_movement
 
     with transaction.atomic():
+        # Before the first read of the transaction.
+        lock_variants([reservation.variant_id, getattr(compensates_movement, "variant_id", None)])
         reservation.status = ReservationLifecycleStatus.CANCELLED
         reservation.full_clean()
         reservation.save()
@@ -151,13 +155,8 @@ def cancel(reservation: "StockReservation", *, compensates_movement=None,
         if compensates_movement is not None:
             post_movement(
                 workspace=reservation.workspace,
-                event_type=EventType.OBJECT_EVENT,
                 business_step=BusinessStep.ADJUSTMENT,
                 occurred_at=occurred_at or timezone.now(),
-                variant=reservation.variant,
-                qty=None,
-                uom=uom or compensates_movement.uom,
-                disposition=None,
                 compensates=compensates_movement,
                 created_by=created_by,
             )
@@ -187,6 +186,8 @@ def create_rental_soft_reservation(*, workspace, variant, serial_unit, uom,
     from koalixcrm.stock.services.movement_posting import post_movement
 
     with transaction.atomic():
+        # Before the first read of the transaction.
+        lock_variants([variant.pk])
         reservation = create_reservation(
             workspace=workspace,
             variant=variant,

@@ -27,6 +27,9 @@ def _fields(form: Any) -> dict[str, Any]:
             data[f'{bound.html_name}_1'] = value.time().isoformat()
         else:
             data[bound.html_name] = value
+        # A field with a changing default sends what it showed, to tell a change from none.
+        if bound.field.show_hidden_initial:
+            data[bound.html_initial_name] = value
     return data
 
 

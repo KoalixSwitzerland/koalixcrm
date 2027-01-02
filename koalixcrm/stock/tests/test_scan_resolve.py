@@ -106,3 +106,33 @@ class ScanResolveTest(TestCase):
         )
         with self.assertRaises(scan_resolve.ScanNotFound):
             scan_resolve.resolve("(00)123456789012345675", workspace=self.workspace)
+
+    @pytest.mark.back_end_tests
+    def test_free_text_gtin_in_a_shorter_spelling(self):
+        variant = StandardProductVariantFactory(workspace=self.workspace, sku="GTIN-13", gtin="04006381333931")
+
+        match = scan_resolve.resolve("4006381333931", workspace=self.workspace)
+
+        self.assertEqual((match.kind, match.id, match.matched_field), ("product_variant", variant.pk, "gtin"))
+
+    @pytest.mark.back_end_tests
+    def test_a_variant_hit_by_sku_and_gtin_counts_once(self):
+        variant = StandardProductVariantFactory(
+            workspace=self.workspace, sku="4006381333931", gtin="04006381333931")
+
+        match = scan_resolve.resolve("4006381333931", workspace=self.workspace)
+
+        self.assertEqual((match.id, match.matched_field), (variant.pk, "sku"))
+
+    @pytest.mark.back_end_tests
+    def test_hits_of_different_steps_are_all_candidates(self):
+        location = StandardLocationFactory(workspace=self.workspace, external_ref="4006381333931")
+        by_sku = StandardProductVariantFactory(workspace=self.workspace, sku="4006381333931")
+        by_gtin = StandardProductVariantFactory(workspace=self.workspace, sku="OTHER", gtin="04006381333931")
+
+        with self.assertRaises(scan_resolve.ScanMultipleMatches) as ambiguous:
+            scan_resolve.resolve("4006381333931", workspace=self.workspace)
+
+        self.assertEqual(
+            {(found["kind"], found["id"]) for found in ambiguous.exception.candidates},
+            {("location", location.pk), ("product_variant", by_sku.pk), ("product_variant", by_gtin.pk)})

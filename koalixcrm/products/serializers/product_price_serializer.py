@@ -1,12 +1,11 @@
 # -*- coding: utf-8 -*-
 from __future__ import annotations
 
-from rest_framework import serializers
-
 from koalixcrm.products.models.product_price import ProductPrice
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 
 
-class ProductPriceJSONSerializer(serializers.ModelSerializer):
+class ProductPriceJSONSerializer(StrictModelSerializer):
     class Meta:
         model = ProductPrice
         fields = '__all__'

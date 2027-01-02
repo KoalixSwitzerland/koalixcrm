@@ -293,6 +293,7 @@ GROUPS: tuple[Group, ...] = (
         "Positionen", "crm_salesdocumentposition", "crm_commercialdocumentposition",
         "SELECT pos.position_number AS position_number, pos.quantity AS quantity, pos.description AS description, "
         "pos.discount AS discount, pos.position_price_per_unit AS unit_price, pos.sent_on AS sent_on, "
+        "pos.last_calculated_price AS net, pos.last_calculated_tax AS tax, pos.last_pricing_date AS pricing_date, "
         "d.description AS document "
         "FROM crm_commercialdocumentposition c JOIN crm_position pos ON pos.id = c.position_ptr_id "
         "JOIN crm_commercialdocument d ON d.id = c.commercial_document_id",
@@ -302,6 +303,9 @@ GROUPS: tuple[Group, ...] = (
          ("discount", "position_ptr_id->crm_position.discount", "decimal"),
          ("unit_price", "position_ptr_id->crm_position.position_price_per_unit", "decimal"),
          ("sent_on", "position_ptr_id->crm_position.sent_on", "date"),
+         ("net", "position_ptr_id->crm_position.last_calculated_price", "decimal"),
+         ("tax", "position_ptr_id->crm_position.last_calculated_tax", "decimal"),
+         ("pricing_date", "position_ptr_id->crm_position.last_pricing_date", "date"),
          ("document", "sales_document_id->crm_salesdocument.description", "str")),
     ),
     Group(
@@ -903,12 +907,50 @@ def test_accounting_assignments_replace_the_1_14_columns(upgraded: Scenario):
     categories = upgraded.db.execute(
         "SELECT c.title FROM accounting_productcategoryassignment a "
         "JOIN accounting_productcategory c ON c.id = a.category_id")
-    assert [title for (title,) in categories] == ["Dienstleistungen Größe"] * SAMPLE_MINIMUM
+    assert [title for (title,) in categories] == ["Dienstleistungen Größe"] * upgraded.manifest.count("crm_producttype")
     taxes = upgraded.db.execute(
         "SELECT activa.account_number, passiva.account_number FROM accounting_taxaccountassignment a "
         "JOIN accounting_account activa ON activa.id = a.activa_account_id "
         "JOIN accounting_account passiva ON passiva.id = a.passiva_account_id")
     assert [tuple(row) for row in taxes] == [(1000, 2000)]
+
+
+# --------------------------------------------------------------------------------------------------------------
+# Variants: one per product, and the one of its product on every document position
+# --------------------------------------------------------------------------------------------------------------
+
+def test_every_product_has_one_variant_with_a_sku_of_its_own(upgraded: Scenario):
+    rows = upgraded.db.execute(
+        "SELECT p.id, p.product_type_identifier, p.title, v.sku FROM products_product p "
+        "LEFT JOIN products_productvariant v ON v.product_id = p.id ORDER BY p.id")
+    assert len(rows) == upgraded.manifest.count("crm_producttype") == len({row[0] for row in rows}), rows
+    assert all(sku for *_, sku in rows) and len({sku for *_, sku in rows}) == len(rows), rows
+    twins = [(title, sku) for _, number, title, sku in rows if number == "P-001"]
+    assert [sku for _, sku in twins] == ["P-001", "P-001-2"], rows
+    unpriced = upgraded.db.execute(
+        "SELECT COUNT(*) FROM crm_productprice pp JOIN products_productvariant v ON v.id = pp.variant_id "
+        "JOIN products_product p ON p.id = v.product_id WHERE p.title = 'Produkt Doppelnummer'")
+    assert unpriced[0][0] == 0
+
+
+def test_the_upgrade_lists_products_that_share_a_number(upgraded: Scenario):
+    migrate = upgraded.upgrade_results[1]
+    listed = [line for line in migrate.stdout.splitlines() if "Duplicate product number" in line]
+    assert len(listed) == 2 and all("'P-001'" in line for line in listed), migrate.describe()
+
+
+def test_every_position_has_the_variant_of_its_product(upgraded: Scenario):
+    wrong = upgraded.db.execute(
+        "SELECT pos.id FROM crm_position pos LEFT JOIN products_productvariant v ON v.id = pos.variant_id "
+        "WHERE (pos.product_type_id IS NULL AND pos.variant_id IS NOT NULL) "
+        "OR (pos.product_type_id IS NOT NULL AND (v.id IS NULL OR v.product_id <> pos.product_type_id))")
+    assert not wrong, f"positions without the variant of their product: {wrong}"
+    booked = upgraded.db.execute(
+        "SELECT pos.variant_id FROM accounting_booking b "
+        "JOIN crm_commercialdocumentposition c ON c.commercial_document_id = b.booking_reference_id "
+        "JOIN crm_position pos ON pos.id = c.position_ptr_id "
+        "WHERE b.entry_kind = 'document' AND pos.product_type_id IS NOT NULL")
+    assert booked and all(variant for (variant,) in booked), f"positions of the booked invoice: {booked}"
 
 
 # --------------------------------------------------------------------------------------------------------------

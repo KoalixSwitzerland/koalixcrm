@@ -11,9 +11,10 @@ from rest_framework import serializers
 from koalixcrm.products.models.choices import ServiceBillingModel
 from koalixcrm.products.models.service_profile import ServiceProfile
 from koalixcrm.products.services.product_kind_policy import check_gate
+from koalixcrm.shared.rejected_writes import StrictModelSerializer
 
 
-class ServiceProfileJSONSerializer(serializers.ModelSerializer):
+class ServiceProfileJSONSerializer(StrictModelSerializer):
     billing_model = serializers.ChoiceField(choices=ServiceBillingModel.choices)
 
     class Meta:
@@ -26,5 +27,5 @@ class ServiceProfileJSONSerializer(serializers.ModelSerializer):
             try:
                 check_gate("ServiceProfile", product.kind)
             except DjangoValidationError as exc:
-                raise serializers.ValidationError(exc.messages) from exc
+                raise serializers.ValidationError({'product': exc.messages}) from exc
         return attrs

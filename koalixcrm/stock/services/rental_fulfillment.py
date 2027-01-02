@@ -16,6 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 
+from koalixcrm.products.services.price_rules import lock_variants
 from koalixcrm.stock.models.choices import (
     BusinessStep,
     Disposition,
@@ -48,6 +49,8 @@ def hand_over(*, reservation: "StockReservation", party, source_location=None,
     occurred_at = occurred_at or timezone.now()
 
     with transaction.atomic():
+        # Before the first read of the transaction.
+        lock_variants([reservation.variant_id])
         fulfill(reservation)
 
         post_movement(
@@ -95,14 +98,16 @@ def return_unit(*, assignment: "RentalAssignment", condition_at_return=None,
     """Physical return: posts the `rental_return`/`returned` `StockMovement`
     and closes out the `RentalAssignment`."""
     occurred_at = occurred_at or timezone.now()
+    variant = assignment.reservation.variant
 
     with transaction.atomic():
+        lock_variants([variant.pk])
         post_movement(
             workspace=assignment.workspace,
             event_type=EventType.OBJECT_EVENT,
             business_step=BusinessStep.RENTAL_RETURN,
             occurred_at=occurred_at,
-            variant=assignment.reservation.variant,
+            variant=variant,
             serial_unit=assignment.serial_unit,
             source_location=source_location,
             destination_location=destination_location,

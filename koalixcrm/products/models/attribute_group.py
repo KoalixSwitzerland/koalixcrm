@@ -45,6 +45,16 @@ class AttributeGroup(models.Model):
             raise ValidationError(_("A GLOBAL-scope attribute group must not carry a workspace."))
         if self.scope != AttributeScope.GLOBAL and self.workspace_id is None:
             raise ValidationError(_("A WORKSPACE-scope attribute group requires a workspace."))
+        if self.scope != AttributeScope.GLOBAL and self._has_global_definitions():
+            raise ValidationError({"scope": _(
+                "GLOBAL attribute definitions use this group, so it stays GLOBAL.")})
+
+    def _has_global_definitions(self) -> bool:
+        """Whether the group is GLOBAL and GLOBAL definitions point at it."""
+        if self.pk is None or not type(self)._base_manager.filter(pk=self.pk, scope=AttributeScope.GLOBAL).exists():
+            return False
+        definitions = self._meta.get_field("attribute_definitions").related_model
+        return definitions._base_manager.filter(group_id=self.pk, scope=AttributeScope.GLOBAL).exists()
 
     def __str__(self) -> str:
         return self.name
